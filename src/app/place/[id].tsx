@@ -1,5 +1,5 @@
 import { Feather } from '@expo/vector-icons';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -222,22 +222,27 @@ export default function PlaceDetailScreen() {
   };
 
   return (
-    <>
-      <Stack.Screen
-        options={{
-          title: place.title,
-          headerRight: () => (
-            <Pressable onPress={openEditModal} hitSlop={8}>
-              <Text style={styles.headerEdit}>Düzenle</Text>
-            </Pressable>
-          ),
-        }}
-      />
+    <SafeAreaView style={styles.flex} edges={['top']}>
+      {/* Tutarlı Özel Üst Çubuk */}
+      <View style={styles.customHeader}>
+        <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
+          <Feather name="chevron-left" size={22} color={colors.text} />
+          <Text style={styles.backText}>Geri</Text>
+        </Pressable>
+
+        <Text style={styles.customHeaderTitle} numberOfLines={1}>
+          {place.title}
+        </Text>
+
+        <Pressable onPress={openEditModal} style={styles.editBtn} hitSlop={8}>
+          <Text style={styles.headerEdit}>Düzenle</Text>
+        </Pressable>
+      </View>
 
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 80}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
       >
         <ScrollView
           ref={scrollRef}
@@ -637,7 +642,7 @@ export default function PlaceDetailScreen() {
           </KeyboardAvoidingView>
         </SafeAreaView>
       </Modal>
-    </>
+    </SafeAreaView>
   );
 }
 
@@ -645,6 +650,39 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
     backgroundColor: colors.bg,
+  },
+  customHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    backgroundColor: colors.bg,
+    gap: 10,
+  },
+  backBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    minWidth: 64,
+  },
+  backText: {
+    fontSize: 15,
+    fontWeight: '500',
+    color: colors.text,
+  },
+  customHeaderTitle: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '700',
+    color: colors.text,
+    textAlign: 'center',
+  },
+  editBtn: {
+    minWidth: 64,
+    alignItems: 'flex-end',
   },
   scroll: {
     flex: 1,

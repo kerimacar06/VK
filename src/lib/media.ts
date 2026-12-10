@@ -98,25 +98,68 @@ export interface PosterSearchResult {
   kind: 'film' | 'dizi';
 }
 
-export async function searchMoviePosters(query: string): Promise<PosterSearchResult[]> {
-  const trimmed = query.trim();
-  if (!trimmed) return [];
+function parseImdbResults(json: any): PosterSearchResult[] {
+  const list = Array.isArray(json?.d) ? json.d : [];
+  return list
+    .filter((item: any) => item?.i?.imageUrl && item?.l)
+    .slice(0, 8)
+    .map((item: any) => {
+      const rawUrl = String(item.i.imageUrl);
+      const posterUrl = rawUrl.includes('._V1_.')
+        ? rawUrl.replace('._V1_.', '._V1_UX400_.')
+        : rawUrl;
+      const qid = String(item.qid || item.q || '').toLowerCase();
+      const kind: 'film' | 'dizi' =
+        qid.includes('tv') || qid.includes('series') ? 'dizi' : 'film';
+      return {
+        title: String(item.l),
+        year: item.y ? String(item.y) : '',
+        posterUrl,
+        kind,
+      };
+    });
+}
+
+async function searchTvMaze(query: string): Promise<PosterSearchResult[]> {
   try {
-    const encoded = encodeURIComponent(trimmed);
     const res = await fetch(
-      `https://itunes.apple.com/search?term=${encoded}&media=movie&entity=movie&limit=6&country=tr`
+      `https://api.tvmaze.com/search/shows?q=${encodeURIComponent(query)}`
     );
     const json = await res.json();
-    const movies: PosterSearchResult[] = (json.results || [])
-      .filter((item: any) => item.artworkUrl100)
-      .map((item: any) => ({
-        title: item.trackName || item.collectionName || trimmed,
-        year: item.releaseDate ? String(item.releaseDate).slice(0, 4) : '',
-        posterUrl: String(item.artworkUrl100).replace('100x100bb', '600x600bb'),
-        kind: 'film' as const,
+    if (!Array.isArray(json)) return [];
+    return json
+      .filter((entry: any) => entry?.show?.image?.medium)
+      .slice(0, 6)
+      .map((entry: any) => ({
+        title: String(entry.show.name || query),
+        year: entry.show.premiered ? String(entry.show.premiered).slice(0, 4) : '',
+        posterUrl: String(entry.show.image.medium),
+        kind: 'dizi' as const,
       }));
-    return movies;
   } catch {
     return [];
   }
+}
+
+export async function searchMoviePosters(query: string): Promise<PosterSearchResult[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+
+  try {
+    const url =
+      Platform.OS === 'web'
+        ? `/api/poster?q=${encodeURIComponent(trimmed)}`
+        : `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(trimmed)}.json`;
+
+    const res = await fetch(url);
+    if (res.ok) {
+      const json = await res.json();
+      const parsed = parseImdbResults(json);
+      if (parsed.length > 0) return parsed;
+    }
+  } catch {
+    // Fall back to TVMaze
+  }
+
+  return searchTvMaze(trimmed);
 }

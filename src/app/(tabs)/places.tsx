@@ -1,9 +1,7 @@
-import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -14,13 +12,16 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { AppIcon } from '../../components/Icon';
+import { SmartImage } from '../../components/SmartImage';
 import {
   AppInput,
   DateInput,
   EmptyState,
   PrimaryButton,
   SegmentedControl,
+  useSafeTopPadding,
+  WebStatusBarSpacer,
 } from '../../components/ui';
 import { useApp } from '../../context/AppContext';
 import { showAlert } from '../../lib/feedback';
@@ -37,6 +38,7 @@ import { PARTNERS, PlaceItem } from '../../types/models';
 
 export default function PlacesScreen() {
   const { places, settings, addPlace, uploadPhoto } = useApp();
+  const topInset = useSafeTopPadding();
 
   const [tab, setTab] = useState<'planned' | 'visited'>('planned');
   const [search, setSearch] = useState('');
@@ -160,7 +162,7 @@ export default function PlacesScreen() {
         style={styles.card}
       >
         {item.coverImage ? (
-          <Image source={{ uri: item.coverImage }} style={styles.cardCover} />
+          <SmartImage source={item.coverImage} style={styles.cardCover} />
         ) : null}
 
         <View style={styles.cardBody}>
@@ -169,7 +171,7 @@ export default function PlacesScreen() {
 
             {item.status === 'visited' && avg !== null ? (
               <View style={styles.ratingBadge}>
-                <Feather name="star" size={12} color={colors.gold} />
+                <AppIcon name="star" size={12} color={colors.gold} />
                 <Text style={styles.ratingBadgeText}>{avg}</Text>
               </View>
             ) : item.plannedDate ? (
@@ -187,7 +189,7 @@ export default function PlacesScreen() {
               }}
               style={styles.metaRow}
             >
-              <Feather name="map-pin" size={13} color={colors.textSecondary} />
+              <AppIcon name="map-pin" size={13} color={colors.textSecondary} />
               <Text style={styles.metaText} numberOfLines={1}>
                 {item.locationText}
               </Text>
@@ -225,7 +227,7 @@ export default function PlacesScreen() {
                 }}
                 style={styles.linkChip}
               >
-                <Feather name="external-link" size={12} color={colors.text} />
+                <AppIcon name="external-link" size={12} color={colors.text} />
                 <Text style={styles.linkChipText}>{getLinkLabel(item.postUrl)}</Text>
               </Pressable>
             </View>
@@ -236,11 +238,12 @@ export default function PlacesScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <View style={[styles.safe, { paddingTop: topInset }]}>
+      <WebStatusBarSpacer />
       <View style={styles.topBar}>
         <Text style={styles.pageTitle}>Mekanlar & Date</Text>
         <Pressable onPress={() => setModalOpen(true)} style={styles.addBtn}>
-          <Feather name="plus" size={17} color={colors.accentText} />
+          <AppIcon name="plus" size={17} color={colors.accentText} />
           <Text style={styles.addBtnText}>Ekle</Text>
         </Pressable>
       </View>
@@ -256,7 +259,7 @@ export default function PlacesScreen() {
         />
 
         <View style={styles.searchBox}>
-          <Feather name="search" size={15} color={colors.textMuted} />
+          <AppIcon name="search" size={15} color={colors.textMuted} />
           <TextInput
             value={search}
             onChangeText={setSearch}
@@ -266,7 +269,7 @@ export default function PlacesScreen() {
           />
           {search ? (
             <Pressable onPress={() => setSearch('')}>
-              <Feather name="x" size={15} color={colors.textMuted} />
+              <AppIcon name="x" size={15} color={colors.textMuted} />
             </Pressable>
           ) : null}
         </View>
@@ -300,7 +303,8 @@ export default function PlacesScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => setModalOpen(false)}
       >
-        <SafeAreaView style={styles.modalSafe}>
+        <View style={[styles.modalSafe, { paddingTop: topInset }]}>
+          <WebStatusBarSpacer />
           <KeyboardAvoidingView
             style={{ flex: 1 }}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -332,12 +336,12 @@ export default function PlacesScreen() {
               <Text style={styles.modalLabel}>Fotoğraf (Opsiyonel)</Text>
               {coverImage ? (
                 <View style={styles.previewWrap}>
-                  <Image source={{ uri: coverImage }} style={styles.previewImg} />
+                  <SmartImage source={coverImage} style={styles.previewImg} />
                   <Pressable
                     onPress={() => setCoverImage(undefined)}
                     style={styles.removePhotoBtn}
                   >
-                    <Feather name="x" size={14} color="#FFF" />
+                    <AppIcon name="x" size={14} color="#FFF" />
                   </Pressable>
                 </View>
               ) : (
@@ -350,7 +354,7 @@ export default function PlacesScreen() {
                     <ActivityIndicator size="small" color={colors.accent} />
                   ) : (
                     <>
-                      <Feather name="image" size={17} color={colors.textSecondary} />
+                      <AppIcon name="image" size={17} color={colors.textSecondary} />
                       <Text style={styles.photoPickerText}>
                         Galeriden fotoğraf veya ekran görüntüsü ekle
                       </Text>
@@ -407,9 +411,9 @@ export default function PlacesScreen() {
               />
             </ScrollView>
           </KeyboardAvoidingView>
-        </SafeAreaView>
+        </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -470,7 +474,7 @@ const styles = StyleSheet.create({
   listContent: {
     padding: spacing.lg,
     paddingTop: 6,
-    paddingBottom: 112,
+    paddingBottom: 132,
     gap: 12,
   },
   card: {

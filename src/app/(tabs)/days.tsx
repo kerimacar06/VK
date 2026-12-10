@@ -1,7 +1,5 @@
-import { Feather } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import {
-  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -12,8 +10,15 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { AppInput, DateInput, PrimaryButton } from '../../components/ui';
+import { AppIcon } from '../../components/Icon';
+import { SmartImage } from '../../components/SmartImage';
+import {
+  AppInput,
+  DateInput,
+  PrimaryButton,
+  useSafeTopPadding,
+  WebStatusBarSpacer,
+} from '../../components/ui';
 import { useApp } from '../../context/AppContext';
 import { confirmDialog, showAlert } from '../../lib/feedback';
 import {
@@ -40,6 +45,7 @@ export default function DaysScreen() {
     updateCouplePhoto,
     uploadPhoto,
   } = useApp();
+  const topInset = useSafeTopPadding();
 
   const [uploadingBg, setUploadingBg] = useState(false);
 
@@ -142,7 +148,8 @@ export default function DaysScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <View style={[styles.safe, { paddingTop: topInset }]}>
+      <WebStatusBarSpacer />
       <ScrollView
         contentContainerStyle={styles.container}
         showsVerticalScrollIndicator={false}
@@ -150,7 +157,7 @@ export default function DaysScreen() {
         <View style={styles.topBar}>
           <Text style={styles.pageTitle}>Özel Günler</Text>
           <Pressable onPress={() => setDayModalOpen(true)} style={styles.addBtn}>
-            <Feather name="plus" size={17} color={colors.accentText} />
+            <AppIcon name="plus" size={17} color={colors.accentText} />
             <Text style={styles.addBtnText}>Gün Ekle</Text>
           </Pressable>
         </View>
@@ -249,7 +256,8 @@ export default function DaysScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => setDayModalOpen(false)}
       >
-        <SafeAreaView style={styles.modalSafe}>
+        <View style={[styles.modalSafe, { paddingTop: topInset }]}>
+          <WebStatusBarSpacer />
           <KeyboardAvoidingView
             style={{ flex: 1 }}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -321,7 +329,7 @@ export default function DaysScreen() {
                           onPress={() => confirmDeleteDay(day.id, day.title)}
                           style={styles.manageDeleteBtn}
                         >
-                          <Feather name="trash-2" size={14} color={colors.danger} />
+                          <AppIcon name="trash-2" size={14} color={colors.danger} />
                           <Text style={styles.manageDeleteText}>Sil</Text>
                         </Pressable>
                       </View>
@@ -334,8 +342,8 @@ export default function DaysScreen() {
               <View style={styles.manageDaysSection}>
                 <Text style={styles.manageDaysTitle}>Ana Sayfa Arka Plan Fotoğrafı</Text>
                 <View style={styles.bgPreviewRow}>
-                  <Image
-                    source={meta.couplePhoto ? { uri: meta.couplePhoto } : DEFAULT_COUPLE_BG}
+                  <SmartImage
+                    source={meta.couplePhoto || DEFAULT_COUPLE_BG}
                     style={styles.bgThumb}
                   />
                   <View style={{ flex: 1, gap: 8 }}>
@@ -357,9 +365,9 @@ export default function DaysScreen() {
               </View>
             </ScrollView>
           </KeyboardAvoidingView>
-        </SafeAreaView>
+        </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -370,7 +378,7 @@ const styles = StyleSheet.create({
   },
   container: {
     padding: spacing.lg,
-    paddingBottom: 116,
+    paddingBottom: 132,
   },
   topBar: {
     flexDirection: 'row',

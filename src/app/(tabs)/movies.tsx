@@ -1,9 +1,7 @@
-import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -13,12 +11,15 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { AppIcon } from '../../components/Icon';
+import { SmartImage } from '../../components/SmartImage';
 import {
   AppInput,
   EmptyState,
   PrimaryButton,
   SegmentedControl,
+  useSafeTopPadding,
+  WebStatusBarSpacer,
 } from '../../components/ui';
 import { useApp } from '../../context/AppContext';
 import { showAlert } from '../../lib/feedback';
@@ -35,6 +36,7 @@ const PLATFORMS = ['Sinema', 'Netflix', 'MUBI', 'Disney+', 'Prime Video', 'BluTV
 
 export default function MoviesScreen() {
   const { movies, settings, addMovie, uploadPhoto } = useApp();
+  const topInset = useSafeTopPadding();
 
   const [tab, setTab] = useState<'watchlist' | 'watched'>('watchlist');
   const [modalOpen, setModalOpen] = useState(false);
@@ -142,10 +144,10 @@ export default function MoviesScreen() {
         style={styles.card}
       >
         {item.posterImage ? (
-          <Image source={{ uri: item.posterImage }} style={styles.poster} />
+          <SmartImage source={item.posterImage} style={styles.poster} />
         ) : (
           <View style={[styles.poster, styles.posterPlaceholder]}>
-            <Feather name="film" size={20} color={colors.textMuted} />
+            <AppIcon name="film" size={20} color={colors.textMuted} />
           </View>
         )}
 
@@ -198,11 +200,12 @@ export default function MoviesScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <View style={[styles.safe, { paddingTop: topInset }]}>
+      <WebStatusBarSpacer />
       <View style={styles.topBar}>
         <Text style={styles.pageTitle}>Filmler & Diziler</Text>
         <Pressable onPress={() => setModalOpen(true)} style={styles.addBtn}>
-          <Feather name="plus" size={17} color={colors.accentText} />
+          <AppIcon name="plus" size={17} color={colors.accentText} />
           <Text style={styles.addBtnText}>Ekle</Text>
         </Pressable>
       </View>
@@ -246,7 +249,8 @@ export default function MoviesScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => setModalOpen(false)}
       >
-        <SafeAreaView style={styles.modalSafe}>
+        <View style={[styles.modalSafe, { paddingTop: topInset }]}>
+          <WebStatusBarSpacer />
           <KeyboardAvoidingView
             style={{ flex: 1 }}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -297,7 +301,7 @@ export default function MoviesScreen() {
                     <ActivityIndicator size="small" color={colors.accent} />
                   ) : (
                     <>
-                      <Feather name="search" size={14} color={colors.accent} />
+                      <AppIcon name="search" size={14} color={colors.accent} />
                       <Text style={styles.smallActionText}>Afiş Bul</Text>
                     </>
                   )}
@@ -311,7 +315,7 @@ export default function MoviesScreen() {
                     <ActivityIndicator size="small" color={colors.accent} />
                   ) : (
                     <>
-                      <Feather name="image" size={14} color={colors.textSecondary} />
+                      <AppIcon name="image" size={14} color={colors.textSecondary} />
                       <Text style={[styles.smallActionText, { color: colors.text }]}>
                         Galeriden Seç
                       </Text>
@@ -340,8 +344,8 @@ export default function MoviesScreen() {
                           selected && styles.posterOptionActive,
                         ]}
                       >
-                        <Image
-                          source={{ uri: res.posterUrl }}
+                        <SmartImage
+                          source={res.posterUrl}
                           style={styles.posterOptionImg}
                         />
                         <Text style={styles.posterOptionTitle} numberOfLines={1}>
@@ -355,7 +359,7 @@ export default function MoviesScreen() {
 
               {posterImage ? (
                 <View style={styles.selectedPosterRow}>
-                  <Image source={{ uri: posterImage }} style={styles.selectedPosterThumb} />
+                  <SmartImage source={posterImage} style={styles.selectedPosterThumb} />
                   <Text style={styles.selectedPosterLabel}>Afiş seçildi</Text>
                   <Pressable onPress={() => setPosterImage(undefined)}>
                     <Text style={styles.removeLink}>Kaldır</Text>
@@ -398,9 +402,9 @@ export default function MoviesScreen() {
               <PrimaryButton title="Listeye Ekle" onPress={handleSave} />
             </ScrollView>
           </KeyboardAvoidingView>
-        </SafeAreaView>
+        </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -444,7 +448,7 @@ const styles = StyleSheet.create({
   listContent: {
     padding: spacing.lg,
     paddingTop: 6,
-    paddingBottom: 112,
+    paddingBottom: 132,
     gap: 12,
   },
   card: {

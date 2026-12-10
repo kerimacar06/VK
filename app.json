@@ -8,6 +8,14 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "backgroundColor": "#F2EFE9",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/2349d4fe-d7e3-4a1f-9f62-3317c19948b3",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 3000
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.vk.app"
@@ -19,10 +27,7 @@
         "backgroundColor": "#F2EFE9",
         "foregroundImage": "./assets/android-icon-foreground.png"
       },
-      "predictiveBackGestureEnabled": false,
-      "permissions": [
-        "android.permission.RECORD_AUDIO"
-      ]
+      "predictiveBackGestureEnabled": false
     },
     "web": {
       "bundler": "metro",
@@ -30,19 +35,34 @@
       "favicon": "./assets/favicon.png",
       "name": "VK — Vildan & Kerim",
       "shortName": "VK",
-      "themeColor": "#F2EFE9",
+      "themeColor": "#1C1917",
       "backgroundColor": "#F2EFE9",
       "display": "standalone"
     },
     "plugins": [
       "expo-router",
       [
+        "expo-status-bar",
+        {
+          "hidden": true,
+          "style": "dark"
+        }
+      ],
+      [
+        "expo-navigation-bar",
+        {
+          "hidden": true,
+          "enforceContrast": false
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "Mekan ve date fotoğraflarını eklemek için galeri erişimine izin verin."
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-image"
     ],
     "extra": {
       "router": {

@@ -50,7 +50,7 @@ fs.writeFileSync(
       start_url: '/',
       display: 'standalone',
       background_color: '#F2EFE9',
-      theme_color: '#F2EFE9',
+      theme_color: '#1C1917',
       icons: [
         {
           src: '/apple-touch-icon.png',
@@ -124,11 +124,13 @@ html = html.replace(
   `html,
       body {
         height: 100%;
+        min-height: 100dvh;
         margin: 0;
         padding: 0;
-        background-color: #F2EFE9;
+        background-color: #1C1917;
         touch-action: pan-x pan-y;
         -webkit-text-size-adjust: 100%;
+        overscroll-behavior-y: none;
       }`
 );
 
@@ -143,10 +145,10 @@ const extraHead = `      @font-face {
         font-display: block;
       }
     </style>
-  <link rel="preload" href="/Feather.ttf" as="font" type="font/ttf" crossorigin />
-  <meta name="theme-color" content="#F2EFE9" />
+  <meta name="theme-color" content="#1C1917" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="VK" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.json" />

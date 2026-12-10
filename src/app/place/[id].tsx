@@ -1,9 +1,7 @@
-import { Feather } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -13,8 +11,17 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { AppInput, DateInput, PrimaryButton, RatingPicker, SegmentedControl } from '../../components/ui';
+import { AppIcon } from '../../components/Icon';
+import { SmartImage } from '../../components/SmartImage';
+import {
+  AppInput,
+  DateInput,
+  PrimaryButton,
+  RatingPicker,
+  SegmentedControl,
+  useSafeTopPadding,
+  WebStatusBarSpacer,
+} from '../../components/ui';
 import { useApp } from '../../context/AppContext';
 import { confirmDialog, showAlert } from '../../lib/feedback';
 import {
@@ -39,6 +46,7 @@ import { PARTNERS, PartnerId } from '../../types/models';
 export default function PlaceDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { places, settings, updatePlace, deletePlace, uploadPhoto } = useApp();
+  const topInset = useSafeTopPadding();
 
   const place = places.find((p) => p.id === id);
   const [reviewAuthor, setReviewAuthor] = useState<PartnerId>(settings.activeUser);
@@ -88,13 +96,24 @@ export default function PlaceDetailScreen() {
     }, 180);
   };
 
-  useEffect(() => {
+  const syncReviewFields = (author: PartnerId) => {
     if (!place) return;
+    const authorIsVildan = author === 'vildan';
     setVisitedDate(place.visitedDate ? formatIsoToInputTR(place.visitedDate) : getTodayTR());
     setCostText(place.cost !== undefined ? String(place.cost) : '');
-    setMyRating(isVildan ? place.ratingVildan : place.ratingKerim);
-    setMyReview(isVildan ? place.reviewVildan || '' : place.reviewKerim || '');
-  }, [place?.id, place?.updatedAt, reviewAuthor, isVildan]);
+    setMyRating(authorIsVildan ? place.ratingVildan : place.ratingKerim);
+    setMyReview(authorIsVildan ? place.reviewVildan || '' : place.reviewKerim || '');
+  };
+
+  const openReviewForm = () => {
+    syncReviewFields(reviewAuthor);
+    setReviewFormOpen(true);
+  };
+
+  const handleChangeReviewAuthor = (nextAuthor: PartnerId) => {
+    setReviewAuthor(nextAuthor);
+    syncReviewFields(nextAuthor);
+  };
 
   if (!place) {
     return (
@@ -226,28 +245,12 @@ export default function PlaceDetailScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.flex} edges={['top']}>
+    <View style={[styles.flex, { paddingTop: topInset }]}>
+      <WebStatusBarSpacer />
       {/* Tutarlı Özel Üst Çubuk */}
       <View style={styles.customHeader}>
         <Pressable onPress={goBackSafe} style={styles.backBtn} hitSlop={8}>
-          {Platform.OS === 'web' ? (
-            React.createElement(
-              'svg',
-              {
-                width: 20,
-                height: 20,
-                viewBox: '0 0 24 24',
-                fill: 'none',
-                stroke: colors.text,
-                strokeWidth: 2.2,
-                strokeLinecap: 'round',
-                strokeLinejoin: 'round',
-              },
-              React.createElement('polyline', { points: '15 18 9 12 15 6' })
-            )
-          ) : (
-            <Feather name="chevron-left" size={22} color={colors.text} />
-          )}
+          <AppIcon name="chevron-left" size={21} color={colors.text} strokeWidth={2.2} />
           <Text style={styles.backText}>Geri</Text>
         </Pressable>
 
@@ -277,10 +280,10 @@ export default function PlaceDetailScreen() {
         {place.coverImage ? (
           <View style={styles.coverWrap}>
             <Pressable onPress={() => setLightboxUri(place.coverImage!)}>
-              <Image source={{ uri: place.coverImage }} style={styles.coverImg} />
+              <SmartImage source={place.coverImage} style={styles.coverImg} priority="high" />
             </Pressable>
             <Pressable onPress={handleChangeCover} style={styles.coverEditBtn}>
-              <Feather name="camera" size={14} color="#FFF" />
+              <AppIcon name="camera" size={14} color="#FFF" />
               <Text style={styles.coverEditText}>Değiştir</Text>
             </Pressable>
           </View>
@@ -294,7 +297,7 @@ export default function PlaceDetailScreen() {
               <ActivityIndicator size="small" color={colors.accent} />
             ) : (
               <>
-                <Feather name="image" size={16} color={colors.textSecondary} />
+                <AppIcon name="image" size={16} color={colors.textSecondary} />
                 <Text style={styles.emptyCoverText}>Kapak fotoğrafı ekle</Text>
               </>
             )}
@@ -340,7 +343,7 @@ export default function PlaceDetailScreen() {
                 onPress={() => openExternalLink(place.postUrl)}
                 style={styles.quickLinkBtn}
               >
-                <Feather name="external-link" size={15} color={colors.text} />
+                <AppIcon name="external-link" size={15} color={colors.text} />
                 <Text style={styles.quickLinkText}>{getLinkLabel(place.postUrl)}</Text>
               </Pressable>
             ) : null}
@@ -350,7 +353,7 @@ export default function PlaceDetailScreen() {
                 onPress={() => openLocation(place.locationUrl, place.locationText)}
                 style={styles.quickLinkBtn}
               >
-                <Feather name="map-pin" size={15} color={colors.text} />
+                <AppIcon name="map-pin" size={15} color={colors.text} />
                 <Text style={styles.quickLinkText} numberOfLines={1}>
                   {place.locationText || 'Haritada Aç'}
                 </Text>
@@ -377,7 +380,7 @@ export default function PlaceDetailScreen() {
             <PrimaryButton
               title="Gittik! Puan ve Not Ekle"
               icon="check"
-              onPress={() => setReviewFormOpen(true)}
+              onPress={openReviewForm}
             />
           </View>
         ) : null}
@@ -386,7 +389,7 @@ export default function PlaceDetailScreen() {
           <View style={styles.card}>
             <View style={styles.cardRowBetween}>
               <Text style={styles.cardLabel}>DATE DEĞERLENDİRMESİ</Text>
-              <Pressable onPress={() => setReviewFormOpen(true)}>
+              <Pressable onPress={openReviewForm}>
                 <Text style={styles.inlineAction}>Puanla / Düzenle</Text>
               </Pressable>
             </View>
@@ -459,7 +462,7 @@ export default function PlaceDetailScreen() {
             <View style={{ marginTop: 12 }}>
               <SegmentedControl<PartnerId>
                 value={reviewAuthor}
-                onChange={setReviewAuthor}
+                onChange={handleChangeReviewAuthor}
                 style={{ marginBottom: spacing.md }}
                 options={[
                   { value: 'vildan', label: 'Vildan' },
@@ -520,7 +523,7 @@ export default function PlaceDetailScreen() {
                 </View>
               ) : (
                 <>
-                  <Feather name="plus" size={14} color={colors.text} />
+                  <AppIcon name="plus" size={14} color={colors.text} />
                   <Text style={styles.inlineAction}>Fotoğraf Ekle</Text>
                 </>
               )}
@@ -539,7 +542,7 @@ export default function PlaceDetailScreen() {
                   onPress={() => setLightboxUri(uri)}
                   style={styles.galleryItem}
                 >
-                  <Image source={{ uri }} style={styles.galleryImg} />
+                  <SmartImage source={uri} style={styles.galleryImg} />
                 </Pressable>
               ))}
             </View>
@@ -573,27 +576,35 @@ export default function PlaceDetailScreen() {
         onRequestClose={() => setLightboxUri(null)}
       >
         <View style={styles.lightboxBg}>
-          <SafeAreaView style={styles.lightboxTop}>
+          <View
+            style={[
+              styles.lightboxTop,
+              Platform.OS === 'web'
+                ? ({ paddingTop: 'calc(14px + env(safe-area-inset-top, 0px))' } as any)
+                : { paddingTop: Math.max(topInset, 16) },
+            ]}
+          >
             <Pressable
               onPress={() => setLightboxUri(null)}
               style={styles.lightboxBtn}
             >
-              <Feather name="x" size={22} color="#FFF" />
+              <AppIcon name="x" size={22} color="#FFF" />
             </Pressable>
             {lightboxUri && place.memoryPhotos.includes(lightboxUri) ? (
               <Pressable
                 onPress={() => handleRemoveMemoryPhoto(lightboxUri)}
                 style={styles.lightboxBtn}
               >
-                <Feather name="trash-2" size={18} color="#FFF" />
+                <AppIcon name="trash-2" size={18} color="#FFF" />
               </Pressable>
             ) : null}
-          </SafeAreaView>
+          </View>
           {lightboxUri ? (
-            <Image
-              source={{ uri: lightboxUri }}
+            <SmartImage
+              source={lightboxUri}
               style={styles.lightboxImg}
-              resizeMode="contain"
+              contentFit="contain"
+              backgroundColor="transparent"
             />
           ) : null}
         </View>
@@ -606,7 +617,8 @@ export default function PlaceDetailScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => setEditModalOpen(false)}
       >
-        <SafeAreaView style={styles.modalSafe}>
+        <View style={[styles.modalSafe, { paddingTop: topInset }]}>
+          <WebStatusBarSpacer />
           <KeyboardAvoidingView
             style={{ flex: 1 }}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -666,9 +678,9 @@ export default function PlaceDetailScreen() {
               <PrimaryButton title="Değişiklikleri Kaydet" onPress={handleSaveBasicInfo} />
             </ScrollView>
           </KeyboardAvoidingView>
-        </SafeAreaView>
+        </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 

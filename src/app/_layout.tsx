@@ -1,7 +1,8 @@
+import { NavigationBar } from 'expo-navigation-bar';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React from 'react';
-import { View } from 'react-native';
+import React, { useEffect } from 'react';
+import { AppState, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from '../context/AppContext';
@@ -29,11 +30,34 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+
+    const applyImmersive = () => {
+      try {
+        StatusBar.setHidden(true, 'none');
+        NavigationBar.setHidden(true);
+      } catch {
+        // Ignore on unsupported environments
+      }
+    };
+
+    applyImmersive();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        applyImmersive();
+      }
+    });
+
+    return () => sub.remove();
+  }, []);
+
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
       <SafeAreaProvider>
         <AppProvider>
-          <StatusBar style="dark" />
+          <StatusBar hidden style="dark" />
+          {Platform.OS === 'android' ? <NavigationBar hidden /> : null}
           <RootNavigator />
         </AppProvider>
       </SafeAreaProvider>

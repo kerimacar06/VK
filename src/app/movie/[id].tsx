@@ -1,9 +1,7 @@
-import { Feather } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -13,13 +11,16 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { AppIcon } from '../../components/Icon';
+import { SmartImage } from '../../components/SmartImage';
 import {
   AppInput,
   DateInput,
   PrimaryButton,
   RatingPicker,
   SegmentedControl,
+  useSafeTopPadding,
+  WebStatusBarSpacer,
 } from '../../components/ui';
 import { useApp } from '../../context/AppContext';
 import { confirmDialog, showAlert } from '../../lib/feedback';
@@ -38,6 +39,7 @@ import { PARTNERS, PartnerId } from '../../types/models';
 export default function MovieDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { movies, settings, updateMovie, deleteMovie, uploadPhoto } = useApp();
+  const topInset = useSafeTopPadding();
 
   const movie = movies.find((m) => m.id === id);
   const [reviewAuthor, setReviewAuthor] = useState<PartnerId>(settings.activeUser);
@@ -63,12 +65,23 @@ export default function MovieDetailScreen() {
     }
   };
 
-  useEffect(() => {
+  const syncReviewFields = (author: PartnerId) => {
     if (!movie) return;
+    const authorIsVildan = author === 'vildan';
     setWatchedDate(movie.watchedDate ? formatIsoToInputTR(movie.watchedDate) : getTodayTR());
-    setMyRating(isVildan ? movie.ratingVildan : movie.ratingKerim);
-    setMyReview(isVildan ? movie.reviewVildan || '' : movie.reviewKerim || '');
-  }, [movie?.id, movie?.updatedAt, reviewAuthor, isVildan]);
+    setMyRating(authorIsVildan ? movie.ratingVildan : movie.ratingKerim);
+    setMyReview(authorIsVildan ? movie.reviewVildan || '' : movie.reviewKerim || '');
+  };
+
+  const openReviewForm = () => {
+    syncReviewFields(reviewAuthor);
+    setFormOpen(true);
+  };
+
+  const handleChangeReviewAuthor = (nextAuthor: PartnerId) => {
+    setReviewAuthor(nextAuthor);
+    syncReviewFields(nextAuthor);
+  };
 
   if (!movie) {
     return (
@@ -168,28 +181,12 @@ export default function MovieDetailScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.flex} edges={['top']}>
+    <View style={[styles.flex, { paddingTop: topInset }]}>
+      <WebStatusBarSpacer />
       {/* Tutarlı Özel Üst Çubuk */}
       <View style={styles.customHeader}>
         <Pressable onPress={goBackSafe} style={styles.backBtn} hitSlop={8}>
-          {Platform.OS === 'web' ? (
-            React.createElement(
-              'svg',
-              {
-                width: 20,
-                height: 20,
-                viewBox: '0 0 24 24',
-                fill: 'none',
-                stroke: colors.text,
-                strokeWidth: 2.2,
-                strokeLinecap: 'round',
-                strokeLinejoin: 'round',
-              },
-              React.createElement('polyline', { points: '15 18 9 12 15 6' })
-            )
-          ) : (
-            <Feather name="chevron-left" size={22} color={colors.text} />
-          )}
+          <AppIcon name="chevron-left" size={21} color={colors.text} strokeWidth={2.2} />
           <Text style={styles.backText}>Geri</Text>
         </Pressable>
 
@@ -216,14 +213,14 @@ export default function MovieDetailScreen() {
           <View style={styles.heroCard}>
             <Pressable onPress={handlePickPoster} style={styles.posterWrap}>
               {movie.posterImage ? (
-                <Image source={{ uri: movie.posterImage }} style={styles.poster} />
+                <SmartImage source={movie.posterImage} style={styles.poster} priority="high" />
               ) : (
                 <View style={[styles.poster, styles.posterPlaceholder]}>
                   {uploading ? (
                     <ActivityIndicator size="small" color={colors.accent} />
                   ) : (
                     <>
-                      <Feather name="film" size={22} color={colors.textMuted} />
+                      <AppIcon name="film" size={22} color={colors.textMuted} />
                       <Text style={styles.posterHint}>Afiş Ekle</Text>
                     </>
                   )}
@@ -277,7 +274,7 @@ export default function MovieDetailScreen() {
               <PrimaryButton
                 title="İzledik! Puan ve Yorum Ekle"
                 icon="check"
-                onPress={() => setFormOpen(true)}
+                onPress={openReviewForm}
               />
             </View>
           ) : null}
@@ -286,7 +283,7 @@ export default function MovieDetailScreen() {
             <View style={styles.card}>
               <View style={styles.rowBetween}>
                 <Text style={styles.cardLabel}>PUANLAR & YORUMLAR</Text>
-                <Pressable onPress={() => setFormOpen(true)}>
+                <Pressable onPress={openReviewForm}>
                   <Text style={styles.inlineAction}>Puanla / Düzenle</Text>
                 </Pressable>
               </View>
@@ -339,7 +336,7 @@ export default function MovieDetailScreen() {
               <View style={{ marginTop: 12 }}>
                 <SegmentedControl<PartnerId>
                   value={reviewAuthor}
-                  onChange={setReviewAuthor}
+                  onChange={handleChangeReviewAuthor}
                   style={{ marginBottom: spacing.md }}
                   options={[
                     { value: 'vildan', label: 'Vildan' },
@@ -394,7 +391,7 @@ export default function MovieDetailScreen() {
                   </View>
                 ) : (
                   <>
-                    <Feather name="plus" size={14} color={colors.text} />
+                    <AppIcon name="plus" size={14} color={colors.text} />
                     <Text style={styles.inlineAction}>Fotoğraf Ekle</Text>
                   </>
                 )}
@@ -413,7 +410,7 @@ export default function MovieDetailScreen() {
                     onPress={() => setLightboxUri(uri)}
                     style={styles.galleryItem}
                   >
-                    <Image source={{ uri }} style={styles.galleryImg} />
+                    <SmartImage source={uri} style={styles.galleryImg} />
                   </Pressable>
                 ))}
               </View>
@@ -446,32 +443,40 @@ export default function MovieDetailScreen() {
         onRequestClose={() => setLightboxUri(null)}
       >
         <View style={styles.lightboxBg}>
-          <SafeAreaView style={styles.lightboxTop}>
+          <View
+            style={[
+              styles.lightboxTop,
+              Platform.OS === 'web'
+                ? ({ paddingTop: 'calc(14px + env(safe-area-inset-top, 0px))' } as any)
+                : { paddingTop: Math.max(topInset, 16) },
+            ]}
+          >
             <Pressable
               onPress={() => setLightboxUri(null)}
               style={styles.lightboxBtn}
             >
-              <Feather name="x" size={22} color="#FFF" />
+              <AppIcon name="x" size={22} color="#FFF" />
             </Pressable>
             {lightboxUri && memoryPhotos.includes(lightboxUri) ? (
               <Pressable
                 onPress={() => handleRemoveMemoryPhoto(lightboxUri)}
                 style={styles.lightboxBtn}
               >
-                <Feather name="trash-2" size={18} color="#FFF" />
+                <AppIcon name="trash-2" size={18} color="#FFF" />
               </Pressable>
             ) : null}
-          </SafeAreaView>
+          </View>
           {lightboxUri ? (
-            <Image
-              source={{ uri: lightboxUri }}
+            <SmartImage
+              source={lightboxUri}
               style={styles.lightboxImg}
-              resizeMode="contain"
+              contentFit="contain"
+              backgroundColor="transparent"
             />
           ) : null}
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 

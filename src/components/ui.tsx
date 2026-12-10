@@ -1,6 +1,6 @@
-import { Feather } from '@expo/vector-icons';
 import React from 'react';
 import {
+  Platform,
   Pressable,
   StyleProp,
   StyleSheet,
@@ -10,8 +10,41 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
-import { colors, radius, spacing } from '../theme/tokens';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getTodayTR } from '../lib/format';
+import { colors, radius, spacing } from '../theme/tokens';
+import { AppIcon, AppIconName } from './Icon';
+
+export function useSafeTopPadding(): number {
+  const insets = useSafeAreaInsets();
+  if (Platform.OS === 'android') {
+    return Math.max(insets.top, 26);
+  }
+  if (Platform.OS === 'ios') {
+    return insets.top;
+  }
+  return 0;
+}
+
+/**
+ * On iPhone PWA with black-translucent status bar, renders a sleek dark charcoal bar
+ * matching the floating bottom tab pill behind the notch so white clock/battery icons
+ * stay crisp on light cream pages. On desktop/Android web (where env inset is 0px),
+ * height collapses to 0px automatically.
+ */
+export function WebStatusBarSpacer({ color = '#1C1917' }: { color?: string }) {
+  if (Platform.OS !== 'web') return null;
+  return (
+    <View
+      style={{
+        width: '100%',
+        height: 'env(safe-area-inset-top, 0px)' as any,
+        backgroundColor: color,
+        flexShrink: 0,
+      }}
+    />
+  );
+}
 
 export function SegmentedControl<T extends string>({
   options,
@@ -154,7 +187,7 @@ export function PrimaryButton({
 }: {
   title: string;
   onPress: () => void;
-  icon?: keyof typeof Feather.glyphMap;
+  icon?: AppIconName;
   disabled?: boolean;
   variant?: 'primary' | 'secondary' | 'danger';
   style?: StyleProp<ViewStyle>;
@@ -188,7 +221,7 @@ export function PrimaryButton({
         style,
       ]}
     >
-      {icon ? <Feather name={icon} size={16} color={fg} /> : null}
+      {icon ? <AppIcon name={icon} size={16} color={fg} /> : null}
       <Text style={[styles.buttonText, { color: fg }]}>{title}</Text>
     </Pressable>
   );
@@ -201,7 +234,7 @@ export function EmptyState({
   actionLabel,
   onAction,
 }: {
-  icon: keyof typeof Feather.glyphMap;
+  icon: AppIconName;
   title: string;
   description: string;
   actionLabel?: string;
@@ -210,7 +243,7 @@ export function EmptyState({
   return (
     <View style={styles.emptyWrap}>
       <View style={styles.emptyIcon}>
-        <Feather name={icon} size={22} color={colors.textSecondary} />
+        <AppIcon name={icon} size={22} color={colors.textSecondary} />
       </View>
       <Text style={styles.emptyTitle}>{title}</Text>
       <Text style={styles.emptyDesc}>{description}</Text>

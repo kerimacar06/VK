@@ -1,8 +1,6 @@
-import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useMemo } from 'react';
 import {
-  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -10,7 +8,9 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { AppIcon } from '../../components/Icon';
+import { SmartImage } from '../../components/SmartImage';
+import { useSafeTopPadding } from '../../components/ui';
 import { useApp } from '../../context/AppContext';
 import {
   formatDateTR,
@@ -23,42 +23,6 @@ import { PARTNERS } from '../../types/models';
 
 const DEFAULT_COUPLE_BG = require('../../../assets/couple-bg.jpg');
 
-function SmallWebIcon({ kind }: { kind: 'pin' | 'film' | 'chevron' }) {
-  const props = {
-    width: kind === 'chevron' ? 15 : 17,
-    height: kind === 'chevron' ? 15 : 17,
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: kind === 'chevron' ? colors.textMuted : colors.text,
-    strokeWidth: 2,
-    strokeLinecap: 'round' as const,
-    strokeLinejoin: 'round' as const,
-  };
-  if (kind === 'pin') {
-    return React.createElement(
-      'svg',
-      props,
-      React.createElement('path', { d: 'M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z' }),
-      React.createElement('circle', { cx: '12', cy: '10', r: '3' })
-    );
-  }
-  if (kind === 'film') {
-    return React.createElement(
-      'svg',
-      props,
-      React.createElement('rect', { x: '2', y: '2', width: '20', height: '20', rx: '2.18', ry: '2.18' }),
-      React.createElement('line', { x1: '7', y1: '2', x2: '7', y2: '22' }),
-      React.createElement('line', { x1: '17', y1: '2', x2: '17', y2: '22' }),
-      React.createElement('line', { x1: '2', y1: '12', x2: '22', y2: '12' })
-    );
-  }
-  return React.createElement(
-    'svg',
-    props,
-    React.createElement('polyline', { points: '9 18 15 12 9 6' })
-  );
-}
-
 export default function HomeScreen() {
   const {
     todayKey,
@@ -69,6 +33,7 @@ export default function HomeScreen() {
     settings,
     setActiveUser,
   } = useApp();
+  const topInset = useSafeTopPadding();
 
   const duration = useMemo(
     () => getRelationshipDuration(meta.relationshipStartDate),
@@ -94,20 +59,41 @@ export default function HomeScreen() {
     return list[0] || null;
   }, [specialDays, todayKey]);
 
-  const bgSource = meta.couplePhoto ? { uri: meta.couplePhoto } : DEFAULT_COUPLE_BG;
+  const topSafeStyle =
+    Platform.OS === 'web'
+      ? ({ paddingTop: 'env(safe-area-inset-top, 0px)' } as any)
+      : { paddingTop: topInset };
 
   return (
     <View style={styles.bgImage}>
-      <Image
-        source={bgSource}
-        style={[
-          styles.absoluteBg,
-          Platform.OS === 'web' ? ({ objectPosition: 'center 32%' } as any) : null,
-        ]}
-        resizeMode="cover"
+      <SmartImage
+        source={meta.couplePhoto || DEFAULT_COUPLE_BG}
+        style={styles.absoluteBg}
+        contentFit="cover"
+        objectPosition="center 32%"
+        priority="high"
+        showLoader={false}
+        backgroundColor={colors.heroBg}
       />
       <View style={styles.bgScrim}>
-        <SafeAreaView style={styles.safe} edges={['top']}>
+        {Platform.OS === 'web' ? (
+          <View
+            pointerEvents="none"
+            style={
+              {
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 'calc(env(safe-area-inset-top, 0px) + 28px)',
+                backgroundImage:
+                  'linear-gradient(to bottom, rgba(18,16,14,0.52) 0%, rgba(18,16,14,0) 100%)',
+                zIndex: 1,
+              } as any
+            }
+          />
+        ) : null}
+        <View style={[styles.safe, topSafeStyle]}>
           <ScrollView
             contentContainerStyle={styles.container}
             showsVerticalScrollIndicator={false}
@@ -163,17 +149,8 @@ export default function HomeScreen() {
                   style={({ pressed }) => [styles.bigCard, pressed && styles.cardPressed]}
                 >
                   <View style={styles.bigCardTop}>
-                    {Platform.OS === 'web' ? (
-                      <>
-                        <SmallWebIcon kind="pin" />
-                        <SmallWebIcon kind="chevron" />
-                      </>
-                    ) : (
-                      <>
-                        <Feather name="map-pin" size={17} color={colors.text} />
-                        <Feather name="chevron-right" size={15} color={colors.textMuted} />
-                      </>
-                    )}
+                    <AppIcon name="map-pin" size={17} color={colors.text} />
+                    <AppIcon name="chevron-right" size={15} color={colors.textMuted} />
                   </View>
                   <Text style={styles.bigNumber}>{stats.plannedCount}</Text>
                   <Text style={styles.bigLabel}>Gidilecek</Text>
@@ -184,17 +161,8 @@ export default function HomeScreen() {
                   style={({ pressed }) => [styles.bigCard, pressed && styles.cardPressed]}
                 >
                   <View style={styles.bigCardTop}>
-                    {Platform.OS === 'web' ? (
-                      <>
-                        <SmallWebIcon kind="film" />
-                        <SmallWebIcon kind="chevron" />
-                      </>
-                    ) : (
-                      <>
-                        <Feather name="film" size={17} color={colors.text} />
-                        <Feather name="chevron-right" size={15} color={colors.textMuted} />
-                      </>
-                    )}
+                    <AppIcon name="film" size={17} color={colors.text} />
+                    <AppIcon name="chevron-right" size={15} color={colors.textMuted} />
                   </View>
                   <Text style={styles.bigNumber}>{stats.watchlistCount}</Text>
                   <Text style={styles.bigLabel}>İzlenecek</Text>
@@ -224,7 +192,7 @@ export default function HomeScreen() {
               ) : null}
             </View>
           </ScrollView>
-        </SafeAreaView>
+        </View>
       </View>
     </View>
   );
@@ -233,7 +201,7 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   bgImage: {
     flex: 1,
-    backgroundColor: colors.bg,
+    backgroundColor: colors.heroBg,
     position: 'relative',
     overflow: 'hidden',
   },
@@ -248,7 +216,7 @@ const styles = StyleSheet.create({
   },
   bgScrim: {
     flex: 1,
-    backgroundColor: 'rgba(18, 16, 14, 0.14)',
+    backgroundColor: 'rgba(18, 16, 14, 0.16)',
   },
   safe: {
     flex: 1,
@@ -257,7 +225,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
-    paddingBottom: 120,
+    paddingBottom: 126,
     justifyContent: 'space-between',
   },
   header: {
@@ -276,19 +244,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 2,
     color: '#FFFFFF',
-  },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  iconPill: {
-    width: 34,
-    height: 34,
-    borderRadius: radius.full,
-    backgroundColor: 'rgba(20, 18, 16, 0.55)',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   userSwitch: {
     flexDirection: 'row',

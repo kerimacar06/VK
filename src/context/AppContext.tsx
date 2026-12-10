@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SupabaseClient } from '@supabase/supabase-js';
+import { Image as ExpoImage } from 'expo-image';
 import React, {
   createContext,
   useCallback,
@@ -178,12 +179,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const clientRef = useRef<SupabaseClient | null>(null);
   const syncingRef = useRef(false);
   const settingsRef = useRef<LocalSettings>(settings);
-  settingsRef.current = settings;
-
   const dataRef = useRef<PersistedData>({ places, movies, specialDays, meta });
-  dataRef.current = { places, movies, specialDays, meta };
+
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
+
+  useEffect(() => {
+    dataRef.current = { places, movies, specialDays, meta };
+  }, [places, movies, specialDays, meta]);
 
   const pendingDeletesRef = useRef<Record<string, PendingDelete>>({});
+  const prefetchedUrlsRef = useRef<Set<string>>(new Set());
 
   const persistPendingDeletes = useCallback(() => {
     AsyncStorage.setItem(
@@ -266,6 +273,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!ready) return;
     AsyncStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings)).catch(() => {});
   }, [ready, settings]);
+
+  // Tüm kapak ve afiş fotoğraflarını arka planda önceden önbelleğe al (0ms geçiş için)
+  useEffect(() => {
+    if (!ready) return;
+    const candidates: string[] = [];
+    if (meta.couplePhoto) candidates.push(meta.couplePhoto);
+    places.forEach((p) => {
+      if (p.coverImage) candidates.push(p.coverImage);
+    });
+    movies.forEach((m) => {
+      if (m.posterImage) candidates.push(m.posterImage);
+    });
+
+    const freshUrls = candidates.filter(
+      (u) => /^https?:\/\//i.test(u) && !prefetchedUrlsRef.current.has(u)
+    );
+    if (freshUrls.length === 0) return;
+
+    freshUrls.forEach((u) => prefetchedUrlsRef.current.add(u));
+
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined') {
+        freshUrls.forEach((u) => {
+          const img = new window.Image();
+          img.decoding = 'async';
+          img.src = u;
+        });
+      }
+    } else {
+      ExpoImage.prefetch(freshUrls, 'memory-disk').catch(() => {});
+    }
+  }, [ready, meta.couplePhoto, places, movies]);
 
   const applyRemoteRow = useCallback((row: RemoteRow) => {
     const remoteStamp = row.payload?.updatedAt || row.updated_at || '';
@@ -445,21 +484,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     if (!url || !key || !room) {
       clientRef.current = null;
-      setSyncStatus('offline');
-      setSyncError(null);
+      Promise.resolve().then(() => {
+        setSyncStatus('offline');
+        setSyncError(null);
+      });
       return;
     }
 
     const client = createSupabase(url, key);
     if (!client) {
       clientRef.current = null;
-      setSyncStatus('error');
-      setSyncError('Geçersiz Supabase bağlantısı.');
+      Promise.resolve().then(() => {
+        setSyncStatus('error');
+        setSyncError('Geçersiz Supabase bağlantısı.');
+      });
       return;
     }
 
     clientRef.current = client;
-    runInitialSync(client, room, false);
+    Promise.resolve().then(() => {
+      runInitialSync(client, room, false);
+    });
 
     const channel = subscribeToRoom(
       client,

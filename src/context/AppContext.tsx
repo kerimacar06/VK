@@ -61,8 +61,9 @@ const DEFAULT_SETTINGS: LocalSettings = {
   supabaseAnonKey: ENV_SUPABASE_KEY,
 };
 
+const SEED_TIMESTAMP = '2024-01-01T00:00:00.000Z';
+
 function createInitialData(): PersistedData {
-  const now = new Date().toISOString();
   return {
     places: [],
     movies: [],
@@ -73,8 +74,8 @@ function createInitialData(): PersistedData {
         date: '2024-10-20',
         recurring: true,
         note: 'Sevgili olduğumuz gün',
-        createdAt: now,
-        updatedAt: now,
+        createdAt: SEED_TIMESTAMP,
+        updatedAt: SEED_TIMESTAMP,
       },
       {
         id: 'special_first_met',
@@ -82,30 +83,30 @@ function createInitialData(): PersistedData {
         date: '2024-08-21',
         recurring: true,
         note: 'İlk tanıştığımız gün',
-        createdAt: now,
-        updatedAt: now,
+        createdAt: SEED_TIMESTAMP,
+        updatedAt: SEED_TIMESTAMP,
       },
       {
         id: 'special_vildan_bday',
         title: "Vildan'ın Doğum Günü",
         date: '2005-10-09',
         recurring: true,
-        createdAt: now,
-        updatedAt: now,
+        createdAt: SEED_TIMESTAMP,
+        updatedAt: SEED_TIMESTAMP,
       },
       {
         id: 'special_kerim_bday',
         title: "Kerim'in Doğum Günü",
         date: '2003-04-03',
         recurring: true,
-        createdAt: now,
-        updatedAt: now,
+        createdAt: SEED_TIMESTAMP,
+        updatedAt: SEED_TIMESTAMP,
       },
     ],
     meta: {
       id: 'shared_meta',
       relationshipStartDate: '2024-10-20',
-      updatedAt: now,
+      updatedAt: SEED_TIMESTAMP,
     },
   };
 }
@@ -170,7 +171,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [meta, setMeta] = useState<SharedMeta>({
     id: 'shared_meta',
     relationshipStartDate: '2024-10-20',
-    updatedAt: new Date().toISOString(),
+    updatedAt: SEED_TIMESTAMP,
   });
   const [settings, setSettings] = useState<LocalSettings>(DEFAULT_SETTINGS);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('offline');
@@ -433,8 +434,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const remote = remoteMap.get(id);
           if (!remote) return true;
           if (remote.deleted) return false;
+          if (!localUpdatedAt || localUpdatedAt === SEED_TIMESTAMP) return false;
           const remoteStamp = remote.payload?.updatedAt || remote.updated_at || '';
-          return Boolean(localUpdatedAt && localUpdatedAt > remoteStamp);
+          return localUpdatedAt > remoteStamp;
         };
 
         current.places.forEach((p) => {

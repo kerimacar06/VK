@@ -95,7 +95,12 @@ export default function HomeScreen() {
         ) : null}
         <View style={[styles.safe, topSafeStyle]}>
           <ScrollView
-            contentContainerStyle={styles.container}
+            contentContainerStyle={[
+              styles.container,
+              Platform.OS === 'web'
+                ? ({ paddingBottom: 'calc(96px + env(safe-area-inset-bottom, 0px))' } as any)
+                : null,
+            ]}
             showsVerticalScrollIndicator={false}
             bounces
             alwaysBounceVertical
@@ -274,7 +279,7 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   photoSpacer: {
-    minHeight: 330,
+    minHeight: 190,
     flex: 1,
   },
   bottomSheet: {

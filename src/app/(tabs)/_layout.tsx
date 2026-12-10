@@ -28,7 +28,7 @@ function FloatingTabBar({ state, navigateToTab, navigation }: FloatingTabBarProp
   const insets = useSafeAreaInsets();
   const wrapperBottomStyle =
     Platform.OS === 'web'
-      ? ({ bottom: 'calc(16px + env(safe-area-inset-bottom, 0px))' } as any)
+      ? ({ bottom: 'max(14px, calc(env(safe-area-inset-bottom, 0px) + 2px))' } as any)
       : { bottom: Math.max(insets.bottom, 12) + 8 };
 
   return (

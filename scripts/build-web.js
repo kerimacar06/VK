@@ -124,13 +124,36 @@ html = html.replace(
   `html,
       body {
         height: 100%;
-        min-height: 100dvh;
+        width: 100%;
         margin: 0;
         padding: 0;
         background-color: #1C1917;
         touch-action: pan-x pan-y;
         -webkit-text-size-adjust: 100%;
         overscroll-behavior-y: none;
+      }`
+);
+
+html = html.replace(
+  /#root\s*\{[^}]*\}/i,
+  `#root {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex: 1;
+      }
+      @media (display-mode: standalone), (display-mode: fullscreen) {
+        html,
+        body,
+        #root {
+          height: 100vh !important;
+          min-height: 100vh !important;
+        }
       }`
 );
 

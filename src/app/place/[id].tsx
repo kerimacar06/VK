@@ -3,7 +3,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -17,6 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppInput, DateInput, PrimaryButton, RatingPicker, SegmentedControl } from '../../components/ui';
 import { useApp } from '../../context/AppContext';
+import { confirmDialog, showAlert } from '../../lib/feedback';
 import {
   formatCurrencyTRY,
   formatDateTR,
@@ -63,9 +63,18 @@ export default function PlaceDetailScreen() {
 
   // Fotoğraf yükleme ve tam ekran önizleme
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<string | null>(null);
   const [lightboxUri, setLightboxUri] = useState<string | null>(null);
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
   const editScrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
+
+  const goBackSafe = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(tabs)/places');
+    }
+  };
 
   const scrollDetailForInput = () => {
     setTimeout(() => {
@@ -91,7 +100,7 @@ export default function PlaceDetailScreen() {
     return (
       <View style={styles.missingWrap}>
         <Text style={styles.missingText}>Mekan bulunamadı.</Text>
-        <PrimaryButton title="Geri Dön" onPress={() => router.back()} />
+        <PrimaryButton title="Geri Dön" onPress={goBackSafe} />
       </View>
     );
   }
@@ -110,12 +119,12 @@ export default function PlaceDetailScreen() {
 
   const handleSaveBasicInfo = () => {
     if (!editTitle.trim()) {
-      Alert.alert('Eksik Bilgi', 'Mekan adı boş bırakılamaz.');
+      showAlert('Eksik Bilgi', 'Mekan adı boş bırakılamaz.');
       return;
     }
     const normalizedPlanned = editPlannedDate.trim() ? normalizeDateInput(editPlannedDate) : null;
     if (editPlannedDate.trim() && !normalizedPlanned) {
-      Alert.alert('Geçersiz Tarih', 'Tarihi GG.AA.YYYY formatında yazın (ör. 15.06.2026).');
+      showAlert('Geçersiz Tarih', 'Tarihi GG.AA.YYYY formatında yazın (ör. 15.06.2026).');
       return;
     }
     updatePlace(place.id, {
@@ -132,7 +141,7 @@ export default function PlaceDetailScreen() {
   const handleSaveMyReview = () => {
     const normalizedVisited = visitedDate.trim() ? normalizeDateInput(visitedDate) : getTodayIso();
     if (visitedDate.trim() && !normalizedVisited) {
-      Alert.alert('Geçersiz Tarih', 'Gidilen tarihi GG.AA.YYYY şeklinde girin (ör. 15.06.2026).');
+      showAlert('Geçersiz Tarih', 'Gidilen tarihi GG.AA.YYYY şeklinde girin (ör. 15.06.2026).');
       return;
     }
     const cleanCost = costText.replace(/[^0-9.,]/g, '').replace(',', '.');
@@ -169,6 +178,8 @@ export default function PlaceDetailScreen() {
     try {
       const url = await uploadPhoto(picked);
       updatePlace(place.id, { coverImage: url });
+    } catch (err: any) {
+      showAlert('Yüklenemedi', err?.message || 'Fotoğraf yüklenemedi.');
     } finally {
       setUploadingPhoto(false);
     }
@@ -180,53 +191,63 @@ export default function PlaceDetailScreen() {
     setUploadingPhoto(true);
     try {
       const uploaded: string[] = [];
-      for (const item of pickedList) {
-        const url = await uploadPhoto(item);
+      for (let i = 0; i < pickedList.length; i++) {
+        setUploadProgress(`${i + 1}/${pickedList.length}`);
+        const url = await uploadPhoto(pickedList[i]);
         uploaded.push(url);
       }
-      updatePlace(place.id, {
-        memoryPhotos: [...place.memoryPhotos, ...uploaded],
-      });
+      if (uploaded.length > 0) {
+        updatePlace(place.id, {
+          memoryPhotos: [...place.memoryPhotos, ...uploaded],
+        });
+      }
+    } catch (err: any) {
+      showAlert('Yüklenemedi', err?.message || 'Bazı fotoğraflar yüklenemedi.');
     } finally {
       setUploadingPhoto(false);
+      setUploadProgress(null);
     }
   };
 
   const handleRemoveMemoryPhoto = (uriToRemove: string) => {
-    updatePlace(place.id, {
-      memoryPhotos: place.memoryPhotos.filter((u) => u !== uriToRemove),
+    confirmDialog('Fotoğrafı Sil', 'Bu fotoğrafı galeriden silmek istediğine emin misin?', 'Sil', () => {
+      updatePlace(place.id, {
+        memoryPhotos: place.memoryPhotos.filter((u) => u !== uriToRemove),
+      });
+      if (lightboxUri === uriToRemove) setLightboxUri(null);
     });
-    if (lightboxUri === uriToRemove) setLightboxUri(null);
   };
 
   const handleDelete = () => {
-    if (Platform.OS === 'web') {
-      const ok = typeof window !== 'undefined' ? window.confirm(`"${place.title}" mekanını silmek istediğine emin misin?`) : false;
-      if (ok) {
-        deletePlace(place.id);
-        router.back();
-      }
-      return;
-    }
-    Alert.alert('Mekanı Sil', `"${place.title}" tamamen silinsin mi?`, [
-      { text: 'Vazgeç', style: 'cancel' },
-      {
-        text: 'Sil',
-        style: 'destructive',
-        onPress: () => {
-          deletePlace(place.id);
-          router.back();
-        },
-      },
-    ]);
+    confirmDialog('Mekanı Sil', `"${place.title}" tamamen silinsin mi?`, 'Sil', () => {
+      deletePlace(place.id);
+      goBackSafe();
+    });
   };
 
   return (
     <SafeAreaView style={styles.flex} edges={['top']}>
       {/* Tutarlı Özel Üst Çubuk */}
       <View style={styles.customHeader}>
-        <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={8}>
-          <Feather name="chevron-left" size={22} color={colors.text} />
+        <Pressable onPress={goBackSafe} style={styles.backBtn} hitSlop={8}>
+          {Platform.OS === 'web' ? (
+            React.createElement(
+              'svg',
+              {
+                width: 20,
+                height: 20,
+                viewBox: '0 0 24 24',
+                fill: 'none',
+                stroke: colors.text,
+                strokeWidth: 2.2,
+                strokeLinecap: 'round',
+                strokeLinejoin: 'round',
+              },
+              React.createElement('polyline', { points: '15 18 9 12 15 6' })
+            )
+          ) : (
+            <Feather name="chevron-left" size={22} color={colors.text} />
+          )}
           <Text style={styles.backText}>Geri</Text>
         </Pressable>
 
@@ -491,7 +512,12 @@ export default function PlaceDetailScreen() {
               style={styles.addPhotoSmall}
             >
               {uploadingPhoto ? (
-                <ActivityIndicator size="small" color={colors.accent} />
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <ActivityIndicator size="small" color={colors.accent} />
+                  {uploadProgress ? (
+                    <Text style={styles.inlineAction}>{uploadProgress}</Text>
+                  ) : null}
+                </View>
               ) : (
                 <>
                   <Feather name="plus" size={14} color={colors.text} />

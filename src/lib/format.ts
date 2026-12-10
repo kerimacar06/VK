@@ -121,14 +121,16 @@ export function getRelationshipDuration(startIso: string): {
     return { totalDays: 0, years: 0, months: 0, days: 0 };
   }
   const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const diffMs = today.getTime() - start.getTime();
-  const totalDays = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const startUtc = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate());
+  const diffDays = Math.floor((todayUtc - startUtc) / (1000 * 60 * 60 * 24));
+  const totalDays = Math.max(0, diffDays);
 
-  if (diffMs <= 0) {
+  if (diffDays <= 0) {
     return { totalDays: 0, years: 0, months: 0, days: 0 };
   }
 
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   let years = today.getFullYear() - start.getFullYear();
   let months = today.getMonth() - start.getMonth();
   let days = today.getDate() - start.getDate();
@@ -150,17 +152,18 @@ export function getDaysUntilSpecialDay(dateIso: string, recurring: boolean): num
   const parsed = parseIsoDate(dateIso);
   if (!parsed) return null;
   const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
 
   if (!recurring) {
-    return Math.round((parsed.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    const targetUtc = Date.UTC(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+    return Math.round((targetUtc - todayUtc) / (1000 * 60 * 60 * 24));
   }
 
-  let next = new Date(today.getFullYear(), parsed.getMonth(), parsed.getDate());
-  if (next.getTime() < today.getTime()) {
-    next = new Date(today.getFullYear() + 1, parsed.getMonth(), parsed.getDate());
+  let nextUtc = Date.UTC(now.getFullYear(), parsed.getMonth(), parsed.getDate());
+  if (nextUtc < todayUtc) {
+    nextUtc = Date.UTC(now.getFullYear() + 1, parsed.getMonth(), parsed.getDate());
   }
-  return Math.round((next.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  return Math.round((nextUtc - todayUtc) / (1000 * 60 * 60 * 24));
 }
 
 export function getLinkLabel(url?: string): string {

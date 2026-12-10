@@ -3,7 +3,6 @@ import { router } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -24,6 +23,7 @@ import {
   SegmentedControl,
 } from '../../components/ui';
 import { useApp } from '../../context/AppContext';
+import { showAlert } from '../../lib/feedback';
 import {
   formatCurrencyTRY,
   formatShortDateTR,
@@ -111,6 +111,8 @@ export default function PlacesScreen() {
     try {
       const url = await uploadPhoto(picked);
       setCoverImage(url);
+    } catch (err: any) {
+      showAlert('Yüklenemedi', err?.message || 'Fotoğraf yüklenirken bir hata oluştu.');
     } finally {
       setUploading(false);
     }
@@ -118,12 +120,12 @@ export default function PlacesScreen() {
 
   const handleSave = () => {
     if (!title.trim()) {
-      Alert.alert('Eksik Bilgi', 'Lütfen mekan veya date adını yazın.');
+      showAlert('Eksik Bilgi', 'Lütfen mekan veya date adını yazın.');
       return;
     }
     const normalizedDate = plannedDate.trim() ? normalizeDateInput(plannedDate) : null;
     if (plannedDate.trim() && !normalizedDate) {
-      Alert.alert('Geçersiz Tarih', 'Tarihi GG.AA.YYYY formatında yazın (ör. 15.06.2026).');
+      showAlert('Geçersiz Tarih', 'Tarihi GG.AA.YYYY formatında yazın (ör. 15.06.2026).');
       return;
     }
 

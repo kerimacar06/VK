@@ -3,7 +3,6 @@ import { router } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -22,6 +21,7 @@ import {
   SegmentedControl,
 } from '../../components/ui';
 import { useApp } from '../../context/AppContext';
+import { showAlert } from '../../lib/feedback';
 import { formatShortDateTR, getAverageRating } from '../../lib/format';
 import {
   pickSingleImage,
@@ -85,7 +85,7 @@ export default function MoviesScreen() {
 
   const handleSearchPoster = async () => {
     if (!title.trim()) {
-      Alert.alert('Film Adı Yazın', 'Afiş aramak için önce film veya dizi adını yazın.');
+      showAlert('Film Adı Yazın', 'Afiş aramak için önce film veya dizi adını yazın.');
       return;
     }
     setSearchingPoster(true);
@@ -93,7 +93,7 @@ export default function MoviesScreen() {
       const results = await searchMoviePosters(title);
       setPosterResults(results);
       if (results.length === 0) {
-        Alert.alert('Bulunamadı', 'Bu isimle afiş bulunamadı, galeriden ekleyebilirsiniz.');
+        showAlert('Bulunamadı', 'Bu isimle afiş bulunamadı, galeriden ekleyebilirsiniz.');
       }
     } finally {
       setSearchingPoster(false);
@@ -107,6 +107,8 @@ export default function MoviesScreen() {
     try {
       const url = await uploadPhoto(picked);
       setPosterImage(url);
+    } catch (err: any) {
+      showAlert('Yüklenemedi', err?.message || 'Afiş yüklenirken bir hata oluştu.');
     } finally {
       setUploading(false);
     }
@@ -114,7 +116,7 @@ export default function MoviesScreen() {
 
   const handleSave = () => {
     if (!title.trim()) {
-      Alert.alert('Eksik Bilgi', 'Lütfen film veya dizi adını yazın.');
+      showAlert('Eksik Bilgi', 'Lütfen film veya dizi adını yazın.');
       return;
     }
     addMovie({

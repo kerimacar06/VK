@@ -1,7 +1,6 @@
 import { Feather } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import {
-  Alert,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -16,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppInput, DateInput, PrimaryButton } from '../../components/ui';
 import { useApp } from '../../context/AppContext';
+import { confirmDialog, showAlert } from '../../lib/feedback';
 import {
   formatDateTR,
   getAverageRating,
@@ -30,6 +30,7 @@ const DEFAULT_COUPLE_BG = require('../../../assets/couple-bg.jpg');
 
 export default function DaysScreen() {
   const {
+    todayKey,
     places,
     movies,
     specialDays,
@@ -51,12 +52,12 @@ export default function DaysScreen() {
 
   const duration = useMemo(
     () => getRelationshipDuration(meta.relationshipStartDate),
-    [meta.relationshipStartDate]
+    [meta.relationshipStartDate, todayKey]
   );
 
   const firstMetDuration = useMemo(
     () => getRelationshipDuration('2024-08-21'),
-    []
+    [todayKey]
   );
 
   const sortedDays = useMemo(() => {
@@ -70,7 +71,7 @@ export default function DaysScreen() {
         const rb = b.remaining === null ? 99999 : b.remaining < 0 ? 10000 - b.remaining : b.remaining;
         return ra - rb;
       });
-  }, [specialDays]);
+  }, [specialDays, todayKey]);
 
   const highlights = useMemo(() => {
     const visited = places.filter((p) => p.status === 'visited');
@@ -96,12 +97,12 @@ export default function DaysScreen() {
 
   const handleAddSpecialDay = () => {
     if (!dayTitle.trim()) {
-      Alert.alert('Eksik Bilgi', 'Özel gün başlığını yazın.');
+      showAlert('Eksik Bilgi', 'Özel gün başlığını yazın.');
       return;
     }
     const normalized = normalizeDateInput(dayDate);
     if (!normalized) {
-      Alert.alert('Geçersiz Tarih', 'Tarihi GG.AA.YYYY şeklinde girin (ör. 12.08.2026).');
+      showAlert('Geçersiz Tarih', 'Tarihi GG.AA.YYYY şeklinde girin (ör. 12.08.2026).');
       return;
     }
     addSpecialDay({
@@ -118,24 +119,23 @@ export default function DaysScreen() {
   };
 
   const confirmDeleteDay = (id: string, title: string) => {
-    if (Platform.OS === 'web') {
-      const ok = typeof window !== 'undefined' ? window.confirm(`"${title}" özel gününü silmek istediğine emin misin?`) : false;
-      if (ok) deleteSpecialDay(id);
-      return;
-    }
-    Alert.alert('Özel Günü Sil', `"${title}" özel gününü silmek istediğine emin misin?`, [
-      { text: 'Vazgeç', style: 'cancel' },
-      { text: 'Sil', style: 'destructive', onPress: () => deleteSpecialDay(id) },
-    ]);
+    confirmDialog(
+      'Özel Günü Sil',
+      `"${title}" özel gününü silmek istediğine emin misin?`,
+      'Sil',
+      () => deleteSpecialDay(id)
+    );
   };
 
   const handleChangeCoupleBg = async () => {
-    const picked = await pickSingleImage();
+    const picked = await pickSingleImage(1440);
     if (!picked) return;
     setUploadingBg(true);
     try {
       const url = await uploadPhoto(picked);
       updateCouplePhoto(url);
+    } catch (err: any) {
+      showAlert('Yüklenemedi', err?.message || 'Fotoğraf yüklenirken bir hata oluştu.');
     } finally {
       setUploadingBg(false);
     }

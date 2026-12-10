@@ -1,5 +1,4 @@
 import { createClient, RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import { PartnerId } from '../types/models';
 import { PickedImage } from './media';
 
 export type SyncItemKind = 'place' | 'movie' | 'special_day' | 'meta';
@@ -12,6 +11,9 @@ export interface RemoteRow {
   deleted: boolean;
   updated_at: string;
 }
+
+const PHOTO_BUCKET = 'vk-photos';
+const STORAGE_PUBLIC_MARKER = `/storage/v1/object/public/${PHOTO_BUCKET}/`;
 
 export function createSupabase(url: string, anonKey: string): SupabaseClient | null {
   const cleanUrl = url.trim();
@@ -59,7 +61,7 @@ export async function upsertRoomRow(
       kind,
       payload,
       deleted,
-      updated_at: new Date().toISOString(),
+      updated_at: payload?.updatedAt || new Date().toISOString(),
     },
     { onConflict: 'id' }
   );
@@ -75,7 +77,7 @@ export function subscribeToRoom(
   onStatusChange?: (connected: boolean) => void
 ): RealtimeChannel {
   const channel = client
-    .channel(`vk-room-${roomCode}`)
+    .channel(`vk-room-${roomCode}-${Date.now()}`)
     .on(
       'postgres_changes',
       {
@@ -103,7 +105,8 @@ export function subscribeToRoom(
 function base64ToUint8Array(base64: string): Uint8Array {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   const clean = base64.replace(/[^A-Za-z0-9+/]/g, '');
-  const bytesLength = Math.floor((clean.length * 3) / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0);
+  const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
+  const bytesLength = Math.floor((clean.length * 3) / 4) - padding;
   const bytes = new Uint8Array(Math.max(0, bytesLength));
   let p = 0;
   for (let i = 0; i < clean.length; i += 4) {
@@ -126,27 +129,43 @@ export async function uploadImageOrFallback(
 ): Promise<string> {
   const mime = picked.mimeType || 'image/jpeg';
 
-  if (client && picked.base64) {
+  if (client) {
     try {
       const ext = mime.includes('png') ? 'png' : 'jpg';
       const filePath = `${roomCode}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
-      const bytes = base64ToUint8Array(picked.base64);
-      const { error } = await client.storage
-        .from('vk-photos')
-        .upload(filePath, bytes, {
-          contentType: mime,
-          upsert: false,
-        });
 
-      if (!error) {
-        const { data } = client.storage.from('vk-photos').getPublicUrl(filePath);
-        if (data?.publicUrl) {
-          return data.publicUrl;
+      let uploadBody: Blob | Uint8Array | null = null;
+      if (picked.blob) {
+        uploadBody = picked.blob;
+      } else if (picked.base64) {
+        uploadBody = base64ToUint8Array(picked.base64);
+      } else if (picked.uri) {
+        const resp = await fetch(picked.uri);
+        uploadBody = await resp.blob();
+      }
+
+      if (uploadBody) {
+        const { error } = await client.storage
+          .from(PHOTO_BUCKET)
+          .upload(filePath, uploadBody, {
+            contentType: mime,
+            cacheControl: '31536000',
+            upsert: false,
+          });
+
+        if (!error) {
+          const { data } = client.storage.from(PHOTO_BUCKET).getPublicUrl(filePath);
+          if (data?.publicUrl) {
+            return data.publicUrl;
+          }
         }
       }
     } catch {
-      // Fall back to local/data URI
+      // Throw below if cloud client is active so we don't bloat DB with raw base64
+      throw new Error('Fotoğraf buluta yüklenemedi. İnternet bağlantını kontrol edip tekrar dene.');
     }
+
+    throw new Error('Fotoğraf buluta yüklenemedi. Lütfen tekrar dene.');
   }
 
   if (picked.base64) {
@@ -155,37 +174,29 @@ export async function uploadImageOrFallback(
   return picked.uri;
 }
 
-export async function savePushToken(
-  client: SupabaseClient,
-  roomCode: string,
-  partnerId: PartnerId,
-  pushToken: string
-): Promise<void> {
-  const id = `${roomCode}_${partnerId}`;
-  await client.from('vk_push_tokens').upsert(
-    {
-      id,
-      room_code: roomCode,
-      partner_id: partnerId,
-      push_token: pushToken,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'id' }
-  );
+export function extractStoragePath(url?: string): string | null {
+  if (!url) return null;
+  const idx = url.indexOf(STORAGE_PUBLIC_MARKER);
+  if (idx === -1) return null;
+  const rawPath = url.slice(idx + STORAGE_PUBLIC_MARKER.length);
+  const cleanPath = rawPath.split('?')[0];
+  return cleanPath ? decodeURIComponent(cleanPath) : null;
 }
 
-export async function getPartnerPushToken(
-  client: SupabaseClient,
-  roomCode: string,
-  partnerId: PartnerId
-): Promise<string | null> {
-  const { data, error } = await client
-    .from('vk_push_tokens')
-    .select('push_token')
-    .eq('room_code', roomCode)
-    .eq('partner_id', partnerId)
-    .maybeSingle();
+export async function deleteStoragePhotos(
+  client: SupabaseClient | null,
+  urls: (string | undefined)[]
+): Promise<void> {
+  if (!client) return;
+  const paths = urls
+    .map((u) => extractStoragePath(u))
+    .filter((p): p is string => Boolean(p));
 
-  if (error || !data) return null;
-  return (data as { push_token?: string }).push_token || null;
+  if (paths.length === 0) return;
+
+  try {
+    await client.storage.from(PHOTO_BUCKET).remove(paths);
+  } catch {
+    // Best-effort cleanup
+  }
 }

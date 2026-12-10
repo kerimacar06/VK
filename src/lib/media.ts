@@ -1,33 +1,90 @@
 import * as ImagePicker from 'expo-image-picker';
-import { Alert, Linking, Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
+import { showAlert } from './feedback';
 
 export interface PickedImage {
   uri: string;
   base64?: string | null;
   mimeType?: string;
+  blob?: Blob;
 }
 
-export async function pickSingleImage(): Promise<PickedImage | null> {
-  if (Platform.OS !== 'web') {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert('İzin Gerekli', 'Fotoğraf seçebilmek için galeri iznine ihtiyaç var.');
-      return null;
+async function compressWebImage(
+  uri: string,
+  maxDimension = 1280,
+  quality = 0.78
+): Promise<{ blob?: Blob; base64?: string; mimeType: string } | null> {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') return null;
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new window.Image();
+      el.crossOrigin = 'anonymous';
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = uri;
+    });
+
+    const srcW = img.naturalWidth || img.width;
+    const srcH = img.naturalHeight || img.height;
+    if (!srcW || !srcH) return null;
+
+    let targetW = srcW;
+    let targetH = srcH;
+    if (srcW > maxDimension || srcH > maxDimension) {
+      if (srcW >= srcH) {
+        targetW = maxDimension;
+        targetH = Math.round((srcH * maxDimension) / srcW);
+      } else {
+        targetH = maxDimension;
+        targetW = Math.round((srcW * maxDimension) / srcH);
+      }
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), 'image/jpeg', quality)
+    );
+
+    if (blob) {
+      return { blob, mimeType: 'image/jpeg' };
+    }
+
+    const dataUrl = canvas.toDataURL('image/jpeg', quality);
+    const commaIdx = dataUrl.indexOf(',');
+    return {
+      base64: commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : undefined,
+      mimeType: 'image/jpeg',
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function preparePickedAsset(
+  asset: ImagePicker.ImagePickerAsset,
+  maxDimension: number,
+  quality: number
+): Promise<PickedImage> {
+  if (Platform.OS === 'web') {
+    const compressed = await compressWebImage(asset.uri, maxDimension, quality);
+    if (compressed) {
+      return {
+        uri: asset.uri,
+        blob: compressed.blob,
+        base64: compressed.base64,
+        mimeType: compressed.mimeType,
+      };
     }
   }
 
-  const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ['images'],
-    allowsEditing: true,
-    quality: 0.55,
-    base64: true,
-  });
-
-  if (result.canceled || !result.assets?.[0]) {
-    return null;
-  }
-
-  const asset = result.assets[0];
   return {
     uri: asset.uri,
     base64: asset.base64,
@@ -35,11 +92,34 @@ export async function pickSingleImage(): Promise<PickedImage | null> {
   };
 }
 
+export async function pickSingleImage(maxDimension = 1280): Promise<PickedImage | null> {
+  if (Platform.OS !== 'web') {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      showAlert('İzin Gerekli', 'Fotoğraf seçebilmek için galeri iznine ihtiyaç var.');
+      return null;
+    }
+  }
+
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'],
+    allowsEditing: Platform.OS !== 'web',
+    quality: 0.65,
+    base64: Platform.OS !== 'web',
+  });
+
+  if (result.canceled || !result.assets?.[0]) {
+    return null;
+  }
+
+  return preparePickedAsset(result.assets[0], maxDimension, 0.78);
+}
+
 export async function pickMultipleImages(): Promise<PickedImage[]> {
   if (Platform.OS !== 'web') {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert('İzin Gerekli', 'Fotoğraf seçebilmek için galeri iznine ihtiyaç var.');
+      showAlert('İzin Gerekli', 'Fotoğraf seçebilmek için galeri iznine ihtiyaç var.');
       return [];
     }
   }
@@ -48,19 +128,19 @@ export async function pickMultipleImages(): Promise<PickedImage[]> {
     mediaTypes: ['images'],
     allowsMultipleSelection: true,
     selectionLimit: 8,
-    quality: 0.5,
-    base64: true,
+    quality: 0.6,
+    base64: Platform.OS !== 'web',
   });
 
   if (result.canceled || !result.assets) {
     return [];
   }
 
-  return result.assets.map((asset) => ({
-    uri: asset.uri,
-    base64: asset.base64,
-    mimeType: asset.mimeType || 'image/jpeg',
-  }));
+  const prepared: PickedImage[] = [];
+  for (const asset of result.assets) {
+    prepared.push(await preparePickedAsset(asset, 1280, 0.75));
+  }
+  return prepared;
 }
 
 export function normalizeUrl(raw: string): string {
@@ -74,9 +154,13 @@ export async function openExternalLink(url?: string): Promise<void> {
   if (!url || !url.trim()) return;
   const target = normalizeUrl(url);
   try {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.open(target, '_blank', 'noopener,noreferrer');
+      return;
+    }
     await Linking.openURL(target);
   } catch {
-    Alert.alert('Açılamadı', 'Bağlantı açılamadı. Linkin doğru olduğundan emin olun.');
+    showAlert('Açılamadı', 'Bağlantı açılamadı. Linkin doğru olduğundan emin olun.');
   }
 }
 

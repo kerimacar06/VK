@@ -61,6 +61,7 @@ function SmallWebIcon({ kind }: { kind: 'pin' | 'film' | 'chevron' }) {
 
 export default function HomeScreen() {
   const {
+    todayKey,
     places,
     movies,
     specialDays,
@@ -71,7 +72,7 @@ export default function HomeScreen() {
 
   const duration = useMemo(
     () => getRelationshipDuration(meta.relationshipStartDate),
-    [meta.relationshipStartDate]
+    [meta.relationshipStartDate, todayKey]
   );
 
   const stats = useMemo(() => {
@@ -91,7 +92,7 @@ export default function HomeScreen() {
       )
       .sort((a, b) => a.remaining - b.remaining);
     return list[0] || null;
-  }, [specialDays]);
+  }, [specialDays, todayKey]);
 
   const bgSource = meta.couplePhoto ? { uri: meta.couplePhoto } : DEFAULT_COUPLE_BG;
 

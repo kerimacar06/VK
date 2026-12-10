@@ -1,10 +1,12 @@
 import { Feather } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Image,
+  KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -12,7 +14,14 @@ import {
   Text,
   View,
 } from 'react-native';
-import { AppInput, DateInput, PrimaryButton, RatingPicker, SegmentedControl } from '../../components/ui';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  AppInput,
+  DateInput,
+  PrimaryButton,
+  RatingPicker,
+  SegmentedControl,
+} from '../../components/ui';
 import { useApp } from '../../context/AppContext';
 import {
   formatDateTR,
@@ -22,7 +31,7 @@ import {
   getTodayTR,
   normalizeDateInput,
 } from '../../lib/format';
-import { pickSingleImage } from '../../lib/media';
+import { pickMultipleImages, pickSingleImage } from '../../lib/media';
 import { colors, radius, spacing } from '../../theme/tokens';
 import { PARTNERS, PartnerId } from '../../types/models';
 
@@ -40,6 +49,10 @@ export default function MovieDetailScreen() {
   const [myRating, setMyRating] = useState<number | undefined>(undefined);
   const [myReview, setMyReview] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [lightboxUri, setLightboxUri] = useState<string | null>(null);
+
+  const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
 
   useEffect(() => {
     if (!movie) return;
@@ -57,6 +70,7 @@ export default function MovieDetailScreen() {
     );
   }
 
+  const memoryPhotos = movie.memoryPhotos || [];
   const avg = getAverageRating(movie.ratingVildan, movie.ratingKerim);
 
   const handleSaveMyWatched = () => {
@@ -66,7 +80,6 @@ export default function MovieDetailScreen() {
       return;
     }
 
-    // Sadece aktif kullanıcının kendi puan ve yorumu güncellenir
     const personalPatch = isVildan
       ? {
           ratingVildan: myRating,
@@ -97,9 +110,37 @@ export default function MovieDetailScreen() {
     }
   };
 
+  const handleAddMemoryPhotos = async () => {
+    const pickedList = await pickMultipleImages();
+    if (pickedList.length === 0) return;
+    setUploadingPhoto(true);
+    try {
+      const uploaded: string[] = [];
+      for (const item of pickedList) {
+        const url = await uploadPhoto(item);
+        uploaded.push(url);
+      }
+      updateMovie(movie.id, {
+        memoryPhotos: [...memoryPhotos, ...uploaded],
+      });
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleRemoveMemoryPhoto = (uriToRemove: string) => {
+    updateMovie(movie.id, {
+      memoryPhotos: memoryPhotos.filter((u) => u !== uriToRemove),
+    });
+    if (lightboxUri === uriToRemove) setLightboxUri(null);
+  };
+
   const handleDelete = () => {
     if (Platform.OS === 'web') {
-      const ok = typeof window !== 'undefined' ? window.confirm(`"${movie.title}" kaydını silmek istediğine emin misin?`) : false;
+      const ok =
+        typeof window !== 'undefined'
+          ? window.confirm(`"${movie.title}" kaydını silmek istediğine emin misin?`)
+          : false;
       if (ok) {
         deleteMovie(movie.id);
         router.back();
@@ -119,200 +160,298 @@ export default function MovieDetailScreen() {
     ]);
   };
 
+  const scrollForInput = () => {
+    setTimeout(() => {
+      scrollRef.current?.scrollToEnd({ animated: true });
+    }, 180);
+  };
+
   return (
     <>
       <Stack.Screen options={{ title: movie.title }} />
 
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.container}
-        showsVerticalScrollIndicator={false}
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 80}
       >
-        <View style={styles.heroCard}>
-          <Pressable onPress={handlePickPoster} style={styles.posterWrap}>
-            {movie.posterImage ? (
-              <Image source={{ uri: movie.posterImage }} style={styles.poster} />
-            ) : (
-              <View style={[styles.poster, styles.posterPlaceholder]}>
-                {uploading ? (
+        <ScrollView
+          ref={scrollRef}
+          style={styles.scroll}
+          contentContainerStyle={styles.container}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+        >
+          <View style={styles.heroCard}>
+            <Pressable onPress={handlePickPoster} style={styles.posterWrap}>
+              {movie.posterImage ? (
+                <Image source={{ uri: movie.posterImage }} style={styles.poster} />
+              ) : (
+                <View style={[styles.poster, styles.posterPlaceholder]}>
+                  {uploading ? (
+                    <ActivityIndicator size="small" color={colors.accent} />
+                  ) : (
+                    <>
+                      <Feather name="film" size={22} color={colors.textMuted} />
+                      <Text style={styles.posterHint}>Afiş Ekle</Text>
+                    </>
+                  )}
+                </View>
+              )}
+            </Pressable>
+
+            <View style={styles.heroInfo}>
+              <Text style={styles.kindLabel}>
+                {movie.kind === 'film' ? 'Film' : 'Dizi'}
+                {movie.platform ? ` · ${movie.platform}` : ''}
+              </Text>
+              <Text style={styles.title}>{movie.title}</Text>
+              <Text style={styles.addedBy}>
+                {PARTNERS[movie.addedBy].name} ekledi
+              </Text>
+
+              <View
+                style={[
+                  styles.statusBadge,
+                  movie.status === 'watched' ? styles.statusWatched : styles.statusWatchlist,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.statusText,
+                    movie.status === 'watched'
+                      ? styles.statusWatchedText
+                      : styles.statusWatchlistText,
+                  ]}
+                >
+                  {movie.status === 'watched' ? 'İzlendi' : 'İzlenecek'}
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          {movie.note ? (
+            <View style={styles.card}>
+              <Text style={styles.cardLabel}>NOT</Text>
+              <Text style={styles.bodyText}>{movie.note}</Text>
+            </View>
+          ) : null}
+
+          {movie.status === 'watchlist' && !formOpen ? (
+            <View style={styles.card}>
+              <Text style={styles.ctaTitle}>Bunu izlediniz mi?</Text>
+              <Text style={styles.ctaDesc}>
+                İzlediğinizde kendi puanını ve kendi yorumunu ekleyebilirsin.
+              </Text>
+              <PrimaryButton
+                title="İzledik! Puan ve Yorum Ekle"
+                icon="check"
+                onPress={() => setFormOpen(true)}
+              />
+            </View>
+          ) : null}
+
+          {movie.status === 'watched' && !formOpen ? (
+            <View style={styles.card}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.cardLabel}>PUANLAR & YORUMLAR</Text>
+                <Pressable onPress={() => setFormOpen(true)}>
+                  <Text style={styles.inlineAction}>Puanla / Düzenle</Text>
+                </Pressable>
+              </View>
+
+              <View style={styles.avgRow}>
+                <View>
+                  <Text style={styles.avgLabel}>Ortak Puan</Text>
+                  <Text style={styles.watchedDate}>
+                    {movie.watchedDate ? formatDateTR(movie.watchedDate) : ''}
+                  </Text>
+                </View>
+                <Text style={styles.avgNumber}>{avg !== null ? `${avg} / 10` : '—'}</Text>
+              </View>
+
+              <View style={styles.reviewBox}>
+                <View style={styles.rowBetween}>
+                  <Text style={styles.partnerName}>Vildan</Text>
+                  <Text style={styles.partnerScore}>
+                    {movie.ratingVildan ? `${movie.ratingVildan} / 10` : 'Puan yok'}
+                  </Text>
+                </View>
+                <Text style={styles.reviewText}>
+                  {movie.reviewVildan || 'Henüz yorum yazmadı.'}
+                </Text>
+              </View>
+
+              <View style={[styles.reviewBox, { marginTop: 10 }]}>
+                <View style={styles.rowBetween}>
+                  <Text style={styles.partnerName}>Kerim</Text>
+                  <Text style={styles.partnerScore}>
+                    {movie.ratingKerim ? `${movie.ratingKerim} / 10` : 'Puan yok'}
+                  </Text>
+                </View>
+                <Text style={styles.reviewText}>
+                  {movie.reviewKerim || 'Henüz yorum yazmadı.'}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+
+          {formOpen ? (
+            <View style={styles.card}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.cardLabel}>PUAN & YORUM EKLE</Text>
+                <Pressable onPress={() => setFormOpen(false)}>
+                  <Text style={styles.inlineCancel}>Kapat</Text>
+                </Pressable>
+              </View>
+
+              <View style={{ marginTop: 12 }}>
+                <SegmentedControl<PartnerId>
+                  value={reviewAuthor}
+                  onChange={setReviewAuthor}
+                  style={{ marginBottom: spacing.md }}
+                  options={[
+                    { value: 'vildan', label: 'Vildan' },
+                    { value: 'kerim', label: 'Kerim' },
+                  ]}
+                />
+
+                <DateInput
+                  label="İzlenme Tarihi"
+                  value={watchedDate}
+                  onChangeText={setWatchedDate}
+                />
+                <RatingPicker
+                  label={`${selectedName}'in Puanı`}
+                  value={myRating}
+                  onChange={setMyRating}
+                />
+                <AppInput
+                  label={`${selectedName}'in Yorumu (Opsiyonel)`}
+                  value={myReview}
+                  onChangeText={setMyReview}
+                  placeholder="Film hakkındaki düşüncen..."
+                  multiline
+                  onFocus={scrollForInput}
+                />
+
+                <PrimaryButton
+                  title={`${selectedName} Olarak Kaydet`}
+                  onPress={handleSaveMyWatched}
+                />
+              </View>
+            </View>
+          ) : null}
+
+          {/* İzleme Anı Fotoğrafları Galerisi */}
+          <View style={styles.card}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.cardLabel}>
+                İZLEME FOTOĞRAFLARI ({memoryPhotos.length})
+              </Text>
+              <Pressable
+                onPress={handleAddMemoryPhotos}
+                disabled={uploadingPhoto}
+                style={styles.addPhotoSmall}
+              >
+                {uploadingPhoto ? (
                   <ActivityIndicator size="small" color={colors.accent} />
                 ) : (
                   <>
-                    <Feather name="film" size={22} color={colors.textMuted} />
-                    <Text style={styles.posterHint}>Afiş Ekle</Text>
+                    <Feather name="plus" size={14} color={colors.text} />
+                    <Text style={styles.inlineAction}>Fotoğraf Ekle</Text>
                   </>
                 )}
+              </Pressable>
+            </View>
+
+            {memoryPhotos.length === 0 ? (
+              <Text style={styles.galleryEmpty}>
+                Bu filmi/diziyi izlerken çektiğiniz fotoğrafları buraya ekleyebilirsiniz.
+              </Text>
+            ) : (
+              <View style={styles.galleryGrid}>
+                {memoryPhotos.map((uri, idx) => (
+                  <Pressable
+                    key={`${uri}_${idx}`}
+                    onPress={() => setLightboxUri(uri)}
+                    style={styles.galleryItem}
+                  >
+                    <Image source={{ uri }} style={styles.galleryImg} />
+                  </Pressable>
+                ))}
               </View>
             )}
-          </Pressable>
-
-          <View style={styles.heroInfo}>
-            <Text style={styles.kindLabel}>
-              {movie.kind === 'film' ? 'Film' : 'Dizi'}
-              {movie.platform ? ` · ${movie.platform}` : ''}
-            </Text>
-            <Text style={styles.title}>{movie.title}</Text>
-            <Text style={styles.addedBy}>
-              {PARTNERS[movie.addedBy].name} ekledi
-            </Text>
-
-            <View
-              style={[
-                styles.statusBadge,
-                movie.status === 'watched' ? styles.statusWatched : styles.statusWatchlist,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.statusText,
-                  movie.status === 'watched'
-                    ? styles.statusWatchedText
-                    : styles.statusWatchlistText,
-                ]}
-              >
-                {movie.status === 'watched' ? 'İzlendi' : 'İzlenecek'}
-              </Text>
-            </View>
           </View>
-        </View>
 
-        {movie.note ? (
-          <View style={styles.card}>
-            <Text style={styles.cardLabel}>NOT</Text>
-            <Text style={styles.bodyText}>{movie.note}</Text>
-          </View>
-        ) : null}
-
-        {movie.status === 'watchlist' && !formOpen ? (
-          <View style={styles.card}>
-            <Text style={styles.ctaTitle}>Bunu izlediniz mi?</Text>
-            <Text style={styles.ctaDesc}>
-              İzlediğinizde kendi puanını ve kendi yorumunu ekleyebilirsin.
-            </Text>
+          <View style={styles.footerActions}>
+            {movie.status === 'watched' ? (
+              <PrimaryButton
+                title="İzleneceklere Geri Al"
+                variant="secondary"
+                onPress={() => updateMovie(movie.id, { status: 'watchlist' })}
+              />
+            ) : null}
             <PrimaryButton
-              title="İzledik! Puan ve Yorum Ekle"
-              icon="check"
-              onPress={() => setFormOpen(true)}
+              title="Sil"
+              variant="danger"
+              icon="trash-2"
+              onPress={handleDelete}
             />
           </View>
-        ) : null}
+        </ScrollView>
+      </KeyboardAvoidingView>
 
-        {movie.status === 'watched' && !formOpen ? (
-          <View style={styles.card}>
-            <View style={styles.rowBetween}>
-              <Text style={styles.cardLabel}>PUANLAR & YORUMLAR</Text>
-              <Pressable onPress={() => setFormOpen(true)}>
-                <Text style={styles.inlineAction}>Puanla / Düzenle</Text>
+      {/* Tam Ekran Fotoğraf Görüntüleme */}
+      <Modal
+        visible={lightboxUri !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLightboxUri(null)}
+      >
+        <View style={styles.lightboxBg}>
+          <SafeAreaView style={styles.lightboxTop}>
+            <Pressable
+              onPress={() => setLightboxUri(null)}
+              style={styles.lightboxBtn}
+            >
+              <Feather name="x" size={22} color="#FFF" />
+            </Pressable>
+            {lightboxUri && memoryPhotos.includes(lightboxUri) ? (
+              <Pressable
+                onPress={() => handleRemoveMemoryPhoto(lightboxUri)}
+                style={styles.lightboxBtn}
+              >
+                <Feather name="trash-2" size={18} color="#FFF" />
               </Pressable>
-            </View>
-
-            <View style={styles.avgRow}>
-              <View>
-                <Text style={styles.avgLabel}>Ortak Puan</Text>
-                <Text style={styles.watchedDate}>
-                  {movie.watchedDate ? formatDateTR(movie.watchedDate) : ''}
-                </Text>
-              </View>
-              <Text style={styles.avgNumber}>{avg !== null ? `${avg} / 10` : '—'}</Text>
-            </View>
-
-            <View style={styles.reviewBox}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.partnerName}>Vildan</Text>
-                <Text style={styles.partnerScore}>
-                  {movie.ratingVildan ? `${movie.ratingVildan} / 10` : 'Puan yok'}
-                </Text>
-              </View>
-              <Text style={styles.reviewText}>
-                {movie.reviewVildan || 'Henüz yorum yazmadı.'}
-              </Text>
-            </View>
-
-            <View style={[styles.reviewBox, { marginTop: 10 }]}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.partnerName}>Kerim</Text>
-                <Text style={styles.partnerScore}>
-                  {movie.ratingKerim ? `${movie.ratingKerim} / 10` : 'Puan yok'}
-                </Text>
-              </View>
-              <Text style={styles.reviewText}>
-                {movie.reviewKerim || 'Henüz yorum yazmadı.'}
-              </Text>
-            </View>
-          </View>
-        ) : null}
-
-        {formOpen ? (
-          <View style={styles.card}>
-            <View style={styles.rowBetween}>
-              <Text style={styles.cardLabel}>PUAN & YORUM EKLE</Text>
-              <Pressable onPress={() => setFormOpen(false)}>
-                <Text style={styles.inlineCancel}>Kapat</Text>
-              </Pressable>
-            </View>
-
-            <View style={{ marginTop: 12 }}>
-              <SegmentedControl<PartnerId>
-                value={reviewAuthor}
-                onChange={setReviewAuthor}
-                style={{ marginBottom: spacing.md }}
-                options={[
-                  { value: 'vildan', label: 'Vildan' },
-                  { value: 'kerim', label: 'Kerim' },
-                ]}
-              />
-
-              <DateInput
-                label="İzlenme Tarihi"
-                value={watchedDate}
-                onChangeText={setWatchedDate}
-              />
-              <RatingPicker
-                label={`${selectedName}'in Puanı`}
-                value={myRating}
-                onChange={setMyRating}
-              />
-              <AppInput
-                label={`${selectedName}'in Yorumu (Opsiyonel)`}
-                value={myReview}
-                onChangeText={setMyReview}
-                placeholder="Film hakkındaki düşüncen..."
-                multiline
-              />
-
-              <PrimaryButton title={`${selectedName} Olarak Kaydet`} onPress={handleSaveMyWatched} />
-            </View>
-          </View>
-        ) : null}
-
-        <View style={styles.footerActions}>
-          {movie.status === 'watched' ? (
-            <PrimaryButton
-              title="İzleneceklere Geri Al"
-              variant="secondary"
-              onPress={() => updateMovie(movie.id, { status: 'watchlist' })}
+            ) : null}
+          </SafeAreaView>
+          {lightboxUri ? (
+            <Image
+              source={{ uri: lightboxUri }}
+              style={styles.lightboxImg}
+              resizeMode="contain"
             />
           ) : null}
-          <PrimaryButton
-            title="Sil"
-            variant="danger"
-            icon="trash-2"
-            onPress={handleDelete}
-          />
         </View>
-      </ScrollView>
+      </Modal>
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
   scroll: {
     flex: 1,
     backgroundColor: colors.bg,
   },
   container: {
     padding: spacing.lg,
-    paddingBottom: 48,
+    paddingBottom: 140,
   },
   missingWrap: {
     flex: 1,
@@ -475,29 +614,10 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     padding: 13,
   },
-  ownerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
   partnerName: {
     fontSize: 14.5,
     fontWeight: '600',
     color: colors.text,
-  },
-  lockBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: colors.surfaceMuted,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: radius.full,
-  },
-  lockText: {
-    fontSize: 11,
-    color: colors.textMuted,
-    fontWeight: '500',
   },
   partnerScore: {
     fontSize: 14,
@@ -510,27 +630,63 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     marginTop: 6,
   },
-  lockedPreview: {
-    backgroundColor: colors.bg,
-    borderRadius: radius.md,
-    padding: 12,
-    marginBottom: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
+  addPhotoSmall: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
-  lockedPreviewTitle: {
-    fontSize: 12.5,
-    fontWeight: '600',
+  galleryEmpty: {
+    fontSize: 13.5,
     color: colors.textSecondary,
+    marginTop: 10,
   },
-  lockedPreviewSub: {
-    fontSize: 13,
-    color: colors.textMuted,
-    marginTop: 5,
-    lineHeight: 18,
+  galleryGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 12,
+  },
+  galleryItem: {
+    width: '31%',
+    aspectRatio: 1,
+    borderRadius: radius.sm,
+    overflow: 'hidden',
+    backgroundColor: colors.surfaceMuted,
+  },
+  galleryImg: {
+    width: '100%',
+    height: '100%',
   },
   footerActions: {
     gap: 10,
     marginTop: 6,
+  },
+  lightboxBg: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.95)',
+    justifyContent: 'center',
+  },
+  lightboxTop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 10,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
+  lightboxBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.full,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lightboxImg: {
+    width: '100%',
+    height: '80%',
   },
 });

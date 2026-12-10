@@ -14,6 +14,7 @@
     },
     "android": {
       "package": "com.vk.app",
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#F2EFE9",
         "foregroundImage": "./assets/android-icon-foreground.png"

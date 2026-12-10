@@ -1,6 +1,6 @@
 import { Feather } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -64,6 +64,20 @@ export default function PlaceDetailScreen() {
   // Fotoğraf yükleme ve tam ekran önizleme
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [lightboxUri, setLightboxUri] = useState<string | null>(null);
+  const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
+  const editScrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
+
+  const scrollDetailForInput = () => {
+    setTimeout(() => {
+      scrollRef.current?.scrollToEnd({ animated: true });
+    }, 180);
+  };
+
+  const scrollEditForInput = () => {
+    setTimeout(() => {
+      editScrollRef.current?.scrollToEnd({ animated: true });
+    }, 180);
+  };
 
   useEffect(() => {
     if (!place) return;
@@ -220,11 +234,19 @@ export default function PlaceDetailScreen() {
         }}
       />
 
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.container}
-        showsVerticalScrollIndicator={false}
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 80}
       >
+        <ScrollView
+          ref={scrollRef}
+          style={styles.scroll}
+          contentContainerStyle={styles.container}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+        >
         {/* Kapak Fotoğrafı */}
         {place.coverImage ? (
           <View style={styles.coverWrap}>
@@ -444,6 +466,7 @@ export default function PlaceDetailScreen() {
                 onChangeText={setMyReview}
                 placeholder="Burayla ilgili düşünceni ve anını yaz..."
                 multiline
+                onFocus={scrollDetailForInput}
               />
 
               <PrimaryButton title={`${selectedName} Olarak Kaydet`} onPress={handleSaveMyReview} />
@@ -508,7 +531,8 @@ export default function PlaceDetailScreen() {
             onPress={handleDelete}
           />
         </View>
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
 
       {/* Tam Ekran Fotoğraf Görüntüleme */}
       <Modal
@@ -554,7 +578,8 @@ export default function PlaceDetailScreen() {
         <SafeAreaView style={styles.modalSafe}>
           <KeyboardAvoidingView
             style={{ flex: 1 }}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
           >
             <View style={styles.modalHeader}>
               <Pressable onPress={() => setEditModalOpen(false)}>
@@ -565,7 +590,12 @@ export default function PlaceDetailScreen() {
                 <Text style={styles.modalSave}>Kaydet</Text>
               </Pressable>
             </View>
-            <ScrollView contentContainerStyle={styles.modalContent}>
+            <ScrollView
+              ref={editScrollRef}
+              contentContainerStyle={styles.modalContent}
+              keyboardShouldPersistTaps="handled"
+              automaticallyAdjustKeyboardInsets
+            >
               <AppInput
                 label="Mekan / Date Adı"
                 value={editTitle}
@@ -600,6 +630,7 @@ export default function PlaceDetailScreen() {
                 value={editNote}
                 onChangeText={setEditNote}
                 multiline
+                onFocus={scrollEditForInput}
               />
               <PrimaryButton title="Değişiklikleri Kaydet" onPress={handleSaveBasicInfo} />
             </ScrollView>
@@ -611,13 +642,17 @@ export default function PlaceDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+    backgroundColor: colors.bg,
+  },
   scroll: {
     flex: 1,
     backgroundColor: colors.bg,
   },
   container: {
     padding: spacing.lg,
-    paddingBottom: 48,
+    paddingBottom: 140,
   },
   missingWrap: {
     flex: 1,
@@ -970,6 +1005,6 @@ const styles = StyleSheet.create({
   },
   modalContent: {
     padding: spacing.lg,
-    paddingBottom: 40,
+    paddingBottom: 140,
   },
 });

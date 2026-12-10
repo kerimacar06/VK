@@ -59,6 +59,7 @@ export interface MovieItem {
   ratingKerim?: number; // 1 - 10 (Sadece Kerim)
   reviewVildan?: string; // Sadece Vildan
   reviewKerim?: string; // Sadece Kerim
+  memoryPhotos?: string[];
 }
 
 export interface SpecialDay {

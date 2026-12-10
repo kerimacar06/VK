@@ -252,7 +252,8 @@ export default function DaysScreen() {
         <SafeAreaView style={styles.modalSafe}>
           <KeyboardAvoidingView
             style={{ flex: 1 }}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
           >
             <View style={styles.modalHeader}>
               <Pressable onPress={() => setDayModalOpen(false)}>
@@ -267,6 +268,7 @@ export default function DaysScreen() {
             <ScrollView
               contentContainerStyle={styles.modalContent}
               keyboardShouldPersistTaps="handled"
+              automaticallyAdjustKeyboardInsets
             >
               <AppInput
                 label="Başlık *"
@@ -605,7 +607,7 @@ const styles = StyleSheet.create({
   },
   modalContent: {
     padding: spacing.lg,
-    paddingBottom: 40,
+    paddingBottom: 140,
   },
   switchRow: {
     flexDirection: 'row',

@@ -1,6 +1,6 @@
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -51,6 +51,13 @@ export default function PlacesScreen() {
   const [note, setNote] = useState('');
   const [coverImage, setCoverImage] = useState<string | undefined>(undefined);
   const [uploading, setUploading] = useState(false);
+  const modalScrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
+
+  const scrollModalToBottom = () => {
+    setTimeout(() => {
+      modalScrollRef.current?.scrollToEnd({ animated: true });
+    }, 180);
+  };
 
   const plannedCount = useMemo(
     () => places.filter((p) => p.status === 'planned').length,
@@ -294,7 +301,8 @@ export default function PlacesScreen() {
         <SafeAreaView style={styles.modalSafe}>
           <KeyboardAvoidingView
             style={{ flex: 1 }}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
           >
             <View style={styles.modalHeader}>
               <Pressable onPress={() => setModalOpen(false)}>
@@ -307,8 +315,10 @@ export default function PlacesScreen() {
             </View>
 
             <ScrollView
+              ref={modalScrollRef}
               contentContainerStyle={styles.modalContent}
               keyboardShouldPersistTaps="handled"
+              automaticallyAdjustKeyboardInsets
             >
               <AppInput
                 label="Mekan veya Date Adı *"
@@ -385,6 +395,7 @@ export default function PlacesScreen() {
                 value={note}
                 onChangeText={setNote}
                 multiline
+                onFocus={scrollModalToBottom}
               />
 
               <PrimaryButton
@@ -594,7 +605,7 @@ const styles = StyleSheet.create({
   },
   modalContent: {
     padding: spacing.lg,
-    paddingBottom: 40,
+    paddingBottom: 140,
   },
   modalLabel: {
     fontSize: 13,

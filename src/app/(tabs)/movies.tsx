@@ -1,6 +1,6 @@
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -47,6 +47,13 @@ export default function MoviesScreen() {
   const [posterResults, setPosterResults] = useState<PosterSearchResult[]>([]);
   const [searchingPoster, setSearchingPoster] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const modalScrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
+
+  const scrollModalToBottom = () => {
+    setTimeout(() => {
+      modalScrollRef.current?.scrollToEnd({ animated: true });
+    }, 180);
+  };
 
   const watchlistCount = useMemo(
     () => movies.filter((m) => m.status === 'watchlist').length,
@@ -172,9 +179,11 @@ export default function MoviesScreen() {
             </Text>
           )}
 
-          {item.status === 'watched' && item.watchedDate ? (
+          {item.status === 'watched' && (item.watchedDate || (item.memoryPhotos && item.memoryPhotos.length > 0)) ? (
             <Text style={styles.watchedDateText}>
-              {formatShortDateTR(item.watchedDate)}
+              {item.watchedDate ? formatShortDateTR(item.watchedDate) : ''}
+              {item.watchedDate && item.memoryPhotos && item.memoryPhotos.length > 0 ? ' · ' : ''}
+              {item.memoryPhotos && item.memoryPhotos.length > 0 ? `${item.memoryPhotos.length} fotoğraf` : ''}
             </Text>
           ) : item.note ? (
             <Text style={styles.noteText} numberOfLines={2}>
@@ -238,7 +247,8 @@ export default function MoviesScreen() {
         <SafeAreaView style={styles.modalSafe}>
           <KeyboardAvoidingView
             style={{ flex: 1 }}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
           >
             <View style={styles.modalHeader}>
               <Pressable onPress={() => setModalOpen(false)}>
@@ -251,8 +261,10 @@ export default function MoviesScreen() {
             </View>
 
             <ScrollView
+              ref={modalScrollRef}
               contentContainerStyle={styles.modalContent}
               keyboardShouldPersistTaps="handled"
+              automaticallyAdjustKeyboardInsets
             >
               <AppInput
                 label="Adı *"
@@ -378,6 +390,7 @@ export default function MoviesScreen() {
                 value={note}
                 onChangeText={setNote}
                 multiline
+                onFocus={scrollModalToBottom}
               />
 
               <PrimaryButton title="Listeye Ekle" onPress={handleSave} />
@@ -537,7 +550,7 @@ const styles = StyleSheet.create({
   },
   modalContent: {
     padding: spacing.lg,
-    paddingBottom: 40,
+    paddingBottom: 140,
   },
   modalLabel: {
     fontSize: 13,

@@ -37,7 +37,7 @@
     "web": "expo start --web",
     "build:web": "node scripts/build-web.js",
     "deploy:web": "node scripts/build-web.js && npx vercel dist --prod --yes",
-    "update:android": "npx eas-cli@latest update --channel preview --non-interactive --message \"Update\"",
+    "update:android": "npx eas-cli@latest update --channel preview --environment preview --platform android --non-interactive --message \"Update\"",
     "lint": "expo lint"
   },
   "private": true

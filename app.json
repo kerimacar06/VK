@@ -3,7 +3,7 @@
     "name": "VK",
     "slug": "vk-app",
     "scheme": "vk",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -23,6 +23,7 @@
     "android": {
       "package": "com.vk.app",
       "softwareKeyboardLayoutMode": "resize",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#F2EFE9",
         "foregroundImage": "./assets/android-icon-foreground.png"
@@ -62,7 +63,15 @@
         }
       ],
       "expo-font",
-      "expo-image"
+      "expo-image",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#1C1917",
+          "defaultChannel": "default"
+        }
+      ]
     ],
     "extra": {
       "router": {

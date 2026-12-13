@@ -40,3 +40,9 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Firebase servis hesabı anahtarı (EAS'a yüklenir, git'e girmez)
+*firebase-adminsdk*.json
+
+# Supabase CLI geçici dosyaları
+supabase/.temp/

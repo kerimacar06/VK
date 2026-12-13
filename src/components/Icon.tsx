@@ -19,6 +19,7 @@ export type AppIconName =
   | 'camera'
   | 'trash-2'
   | 'refresh-cw'
+  | 'bell'
   | 'circle';
 
 interface IconProps {
@@ -203,6 +204,13 @@ function renderWebSvg(
         React.createElement('path', {
           d: 'M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15',
         })
+      );
+    case 'bell':
+      return React.createElement(
+        'svg',
+        svgProps,
+        React.createElement('path', { d: 'M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9' }),
+        React.createElement('path', { d: 'M13.73 21a2 2 0 0 1-3.46 0' })
       );
     default:
       return React.createElement(

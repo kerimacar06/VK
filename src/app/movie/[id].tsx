@@ -34,7 +34,7 @@ import {
 } from '../../lib/format';
 import { pickMultipleImages, pickSingleImage } from '../../lib/media';
 import { colors, radius, spacing } from '../../theme/tokens';
-import { PARTNERS, PartnerId } from '../../types/models';
+import { MovieItem, PARTNERS, PartnerId } from '../../types/models';
 
 export default function MovieDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -57,6 +57,12 @@ export default function MovieDetailScreen() {
 
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
 
+  // Form açıldığındaki değerler: kaydederken sadece gerçekten değiştirilen alanlar gönderilir
+  const reviewInitialRef = useRef<{ watchedDate: string; rating?: number; review: string }>({
+    watchedDate: '',
+    review: '',
+  });
+
   const goBackSafe = () => {
     if (router.canGoBack()) {
       router.back();
@@ -68,9 +74,15 @@ export default function MovieDetailScreen() {
   const syncReviewFields = (author: PartnerId) => {
     if (!movie) return;
     const authorIsVildan = author === 'vildan';
-    setWatchedDate(movie.watchedDate ? formatIsoToInputTR(movie.watchedDate) : getTodayTR());
-    setMyRating(authorIsVildan ? movie.ratingVildan : movie.ratingKerim);
-    setMyReview(authorIsVildan ? movie.reviewVildan || '' : movie.reviewKerim || '');
+    const initial = {
+      watchedDate: movie.watchedDate ? formatIsoToInputTR(movie.watchedDate) : getTodayTR(),
+      rating: authorIsVildan ? movie.ratingVildan : movie.ratingKerim,
+      review: authorIsVildan ? movie.reviewVildan || '' : movie.reviewKerim || '',
+    };
+    reviewInitialRef.current = initial;
+    setWatchedDate(initial.watchedDate);
+    setMyRating(initial.rating);
+    setMyReview(initial.review);
   };
 
   const openReviewForm = () => {
@@ -102,21 +114,22 @@ export default function MovieDetailScreen() {
       return;
     }
 
-    const personalPatch = isVildan
-      ? {
-          ratingVildan: myRating,
-          reviewVildan: myReview.trim() || undefined,
-        }
-      : {
-          ratingKerim: myRating,
-          reviewKerim: myReview.trim() || undefined,
-        };
+    // Sadece seçili kişinin kendi puan/yorumu ve formda değiştirilen ortak alanlar gönderilir
+    const initial = reviewInitialRef.current;
+    const patch: Partial<MovieItem> = { status: 'watched' };
+    if (!movie.watchedDate || watchedDate !== initial.watchedDate) {
+      patch.watchedDate = normalizedWatched || getTodayIso();
+    }
+    if (myRating !== initial.rating) {
+      if (isVildan) patch.ratingVildan = myRating;
+      else patch.ratingKerim = myRating;
+    }
+    if (myReview !== initial.review) {
+      if (isVildan) patch.reviewVildan = myReview.trim() || undefined;
+      else patch.reviewKerim = myReview.trim() || undefined;
+    }
 
-    updateMovie(movie.id, {
-      status: 'watched',
-      watchedDate: normalizedWatched || getTodayIso(),
-      ...personalPatch,
-    });
+    updateMovie(movie.id, patch);
     setFormOpen(false);
   };
 
@@ -146,9 +159,10 @@ export default function MovieDetailScreen() {
         uploaded.push(url);
       }
       if (uploaded.length > 0) {
-        updateMovie(movie.id, {
-          memoryPhotos: [...memoryPhotos, ...uploaded],
-        });
+        // Yükleme sürerken diğer telefondan eklenenler kaybolmasın: en güncel listeye ekle
+        updateMovie(movie.id, (current) => ({
+          memoryPhotos: [...(current.memoryPhotos || []), ...uploaded],
+        }));
       }
     } catch (err: any) {
       showAlert('Yüklenemedi', err?.message || 'Bazı fotoğraflar yüklenemedi.');
@@ -160,9 +174,9 @@ export default function MovieDetailScreen() {
 
   const handleRemoveMemoryPhoto = (uriToRemove: string) => {
     confirmDialog('Fotoğrafı Sil', 'Bu fotoğrafı galeriden silmek istediğine emin misin?', 'Sil', () => {
-      updateMovie(movie.id, {
-        memoryPhotos: memoryPhotos.filter((u) => u !== uriToRemove),
-      });
+      updateMovie(movie.id, (current) => ({
+        memoryPhotos: (current.memoryPhotos || []).filter((u) => u !== uriToRemove),
+      }));
       if (lightboxUri === uriToRemove) setLightboxUri(null);
     });
   };

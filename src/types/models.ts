@@ -13,7 +13,13 @@ export const PARTNERS: Record<PartnerId, { id: PartnerId; name: string; initial:
   kerim: { id: 'kerim', name: 'Kerim', initial: 'K' },
 };
 
-export interface PlaceItem {
+// Senkronizasyon için alan bazlı zaman damgaları (bkz. src/lib/merge.ts)
+interface SyncFields {
+  fieldUpdatedAt?: Record<string, string>;
+  deletedPhotos?: string[];
+}
+
+export interface PlaceItem extends SyncFields {
   id: string;
   title: string;
   category?: PlaceCategory;
@@ -41,7 +47,7 @@ export interface PlaceItem {
 
 export type MovieKind = 'film' | 'dizi';
 
-export interface MovieItem {
+export interface MovieItem extends SyncFields {
   id: string;
   title: string;
   kind: MovieKind;
@@ -62,7 +68,7 @@ export interface MovieItem {
   memoryPhotos?: string[];
 }
 
-export interface SpecialDay {
+export interface SpecialDay extends SyncFields {
   id: string;
   title: string;
   date: string; // YYYY-MM-DD
@@ -72,15 +78,26 @@ export interface SpecialDay {
   updatedAt: string;
 }
 
-export interface SharedMeta {
+export interface SharedMeta extends SyncFields {
   id: 'shared_meta';
   relationshipStartDate: string; // YYYY-MM-DD
   couplePhoto?: string;
   updatedAt: string;
 }
 
+// Bir telefonun bildirim adresi (Android: Expo push token, iPhone: Web Push aboneliği)
+export interface PushRegistration {
+  id: string;
+  platform: 'expo' | 'web';
+  subscription: Record<string, unknown>;
+}
+
+export type NotificationPermissionState = 'granted' | 'denied' | 'default' | 'unsupported';
+
 export interface LocalSettings {
   activeUser: PartnerId;
+  // Bildirimler açılırken bu telefonun kimin adına bildirim alacağı
+  notificationOwner?: PartnerId;
   roomCode: string;
   supabaseUrl: string;
   supabaseAnonKey: string;

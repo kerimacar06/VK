@@ -1,0 +1,57 @@
+# Her gece Supabase'deki tüm kayıtları ve fotoğrafları `backup` dalına yedekler.
+# Elle çalıştırmak için: GitHub > Actions > "Supabase Yedeği" > Run workflow
+# Gerekli repo secret'ları: SUPABASE_URL, SUPABASE_ANON_KEY
+name: Supabase Yedeği
+
+on:
+  schedule:
+    - cron: '0 1 * * *' # Her gün 04:00 (Türkiye saati)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: supabase-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Yedek dalını hazırla
+        run: |
+          git config user.name "vk-yedek"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch --depth=1 origin backup; then
+            git worktree add -B backup backup-data FETCH_HEAD
+          else
+            git worktree add --orphan -b backup backup-data
+          fi
+
+      - name: Supabase'den indir ve kaydet
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set +e
+          node scripts/backup-supabase.js backup-data
+          status=$?
+          set -e
+          cd backup-data
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Yeni değişiklik yok."
+          else
+            git commit -q -m "Yedek $(date -u +%Y-%m-%d)"
+            git push origin backup
+          fi
+          # İndirme sırasında hata olduysa (ör. bir fotoğraf inmediyse) iş kırmızı görünsün
+          exit $status

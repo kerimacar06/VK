@@ -13,6 +13,7 @@ import React, {
 import { AppState, Platform } from 'react-native';
 import { generateId, getTodayIso } from '../lib/format';
 import { PickedImage } from '../lib/media';
+import { applyPatch, mergeRecords, recordsEqual, stampNewRecord, SyncRecord } from '../lib/merge';
 import {
   createSupabase,
   deleteStoragePhotos,
@@ -20,6 +21,7 @@ import {
   RemoteRow,
   subscribeToRoom,
   SyncItemKind,
+  registerPushSubscription,
   uploadImageOrFallback,
   upsertRoomRow,
 } from '../lib/sync';
@@ -28,6 +30,7 @@ import {
   MovieItem,
   PartnerId,
   PlaceItem,
+  PushRegistration,
   SharedMeta,
   SpecialDay,
   SyncStatus,
@@ -125,6 +128,27 @@ function normalizeMovie(raw: MovieItem): MovieItem {
   };
 }
 
+type PatchInput<T> = Partial<T> | ((current: T) => Partial<T>);
+
+// Uzaktan gelen kaydı yerel listeyle birleştirir. Liste değişmediyse nextList null döner.
+function mergeIntoList<T extends SyncRecord>(
+  list: T[],
+  incoming: T,
+  normalize: (raw: T) => T
+): { nextList: T[] | null; merged: T } {
+  const idx = list.findIndex((item) => item.id === incoming.id);
+  if (idx === -1) {
+    return { nextList: [incoming, ...list], merged: incoming };
+  }
+  const merged = normalize(mergeRecords(list[idx], incoming));
+  if (recordsEqual(merged, list[idx])) {
+    return { nextList: null, merged };
+  }
+  const nextList = [...list];
+  nextList[idx] = merged;
+  return { nextList, merged };
+}
+
 interface AppContextValue {
   ready: boolean;
   todayKey: string;
@@ -141,11 +165,11 @@ interface AppContextValue {
       memoryPhotos?: string[];
     }
   ) => PlaceItem;
-  updatePlace: (id: string, patch: Partial<PlaceItem>) => void;
+  updatePlace: (id: string, patch: PatchInput<PlaceItem>) => void;
   deletePlace: (id: string) => void;
 
   addMovie: (input: Omit<MovieItem, 'id' | 'createdAt' | 'updatedAt'>) => MovieItem;
-  updateMovie: (id: string, patch: Partial<MovieItem>) => void;
+  updateMovie: (id: string, patch: PatchInput<MovieItem>) => void;
   deleteMovie: (id: string) => void;
 
   addSpecialDay: (input: Omit<SpecialDay, 'id' | 'createdAt' | 'updatedAt'>) => SpecialDay;
@@ -158,6 +182,7 @@ interface AppContextValue {
   setActiveUser: (user: PartnerId) => void;
   uploadPhoto: (picked: PickedImage) => Promise<string>;
   forceSyncNow: () => Promise<void>;
+  registerPushDevice: (registration: PushRegistration, owner: PartnerId) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -186,9 +211,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     settingsRef.current = settings;
   }, [settings]);
 
-  useEffect(() => {
-    dataRef.current = { places, movies, specialDays, meta };
-  }, [places, movies, specialDays, meta]);
+  // dataRef her zaman en güncel veriyi tutar; state onun ekrana yansıması.
+  // Böylece art arda gelen güncellemeler (yerel + Realtime) birbirini ezmez.
+  const commitData = useCallback((next: Partial<PersistedData>) => {
+    dataRef.current = { ...dataRef.current, ...next };
+    if (next.places) setPlaces(next.places);
+    if (next.movies) setMovies(next.movies);
+    if (next.specialDays) setSpecialDays(next.specialDays);
+    if (next.meta) setMeta(next.meta);
+  }, []);
 
   const pendingDeletesRef = useRef<Record<string, PendingDelete>>({});
   const prefetchedUrlsRef = useRef<Set<string>>(new Set());
@@ -223,16 +254,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
         if (rawData) {
           const parsed = JSON.parse(rawData) as PersistedData;
-          setPlaces((parsed.places || []).map(normalizePlace));
-          setMovies((parsed.movies || []).map(normalizeMovie));
-          setSpecialDays(parsed.specialDays || []);
-          if (parsed.meta) setMeta(parsed.meta);
+          commitData({
+            places: (parsed.places || []).map(normalizePlace),
+            movies: (parsed.movies || []).map(normalizeMovie),
+            specialDays: parsed.specialDays || [],
+            ...(parsed.meta ? { meta: parsed.meta } : {}),
+          });
         } else {
           const seed = createInitialData();
-          setPlaces(seed.places);
-          setMovies(seed.movies);
-          setSpecialDays(seed.specialDays);
-          setMeta(seed.meta);
+          commitData(seed);
           await AsyncStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(seed));
         }
 
@@ -247,11 +277,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           });
         }
       } catch {
-        const seed = createInitialData();
-        setPlaces(seed.places);
-        setMovies(seed.movies);
-        setSpecialDays(seed.specialDays);
-        setMeta(seed.meta);
+        commitData(createInitialData());
       } finally {
         if (mounted) setReady(true);
       }
@@ -260,6 +286,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => {
       mounted = false;
     };
+  }, [commitData]);
+
+  // Uygulama açıkken gece yarısı geçerse sayaçlar yeni güne geçsin
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const today = getTodayIso();
+      setTodayKey((prev) => (prev === today ? prev : today));
+    }, 30 * 1000);
+    return () => clearInterval(timer);
   }, []);
 
   // Yerel veriyi otomatik kaydet
@@ -307,71 +342,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [ready, meta.couplePhoto, places, movies]);
 
-  const applyRemoteRow = useCallback((row: RemoteRow) => {
-    const remoteStamp = row.payload?.updatedAt || row.updated_at || '';
-
-    // Eğer yerelde daha yeni silindiyse, eski uzaktaki satır onu diriltmesin
-    const pendingDel = pendingDeletesRef.current[row.id];
-    if (pendingDel && !row.deleted && pendingDel.deletedAt > remoteStamp) {
-      return;
-    }
-
-    if (row.kind === 'place') {
-      setPlaces((prev) => {
-        if (row.deleted) {
-          return prev.filter((p) => p.id !== row.id);
-        }
-        const incoming = normalizePlace(row.payload as PlaceItem);
-        const idx = prev.findIndex((p) => p.id === row.id);
-        if (idx === -1) return [incoming, ...prev];
-        if (prev[idx].updatedAt && incoming.updatedAt && prev[idx].updatedAt > incoming.updatedAt) {
-          return prev;
-        }
-        const next = [...prev];
-        next[idx] = incoming;
-        return next;
-      });
-    } else if (row.kind === 'movie') {
-      setMovies((prev) => {
-        if (row.deleted) {
-          return prev.filter((m) => m.id !== row.id);
-        }
-        const incoming = normalizeMovie(row.payload as MovieItem);
-        const idx = prev.findIndex((m) => m.id === row.id);
-        if (idx === -1) return [incoming, ...prev];
-        if (prev[idx].updatedAt && incoming.updatedAt && prev[idx].updatedAt > incoming.updatedAt) {
-          return prev;
-        }
-        const next = [...prev];
-        next[idx] = incoming;
-        return next;
-      });
-    } else if (row.kind === 'special_day') {
-      setSpecialDays((prev) => {
-        if (row.deleted) {
-          return prev.filter((d) => d.id !== row.id);
-        }
-        const incoming = row.payload as SpecialDay;
-        const idx = prev.findIndex((d) => d.id === row.id);
-        if (idx === -1) return [incoming, ...prev];
-        if (prev[idx].updatedAt && incoming.updatedAt && prev[idx].updatedAt > incoming.updatedAt) {
-          return prev;
-        }
-        const next = [...prev];
-        next[idx] = incoming;
-        return next;
-      });
-    } else if (row.kind === 'meta' && !row.deleted) {
-      const incoming = row.payload as SharedMeta;
-      setMeta((prev) => {
-        if (prev.updatedAt && incoming.updatedAt && prev.updatedAt > incoming.updatedAt) {
-          return prev;
-        }
-        return incoming;
-      });
-    }
-  }, []);
-
   const syncPushItem = useCallback(
     (kind: SyncItemKind, id: string, payload: any, deleted = false) => {
       const client = clientRef.current;
@@ -389,6 +359,67 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
     },
     [persistPendingDeletes]
+  );
+
+  // Uzaktaki satırı yerelle alan alan birleştirir. Yerelde buluta henüz gitmemiş
+  // bir değişiklik varsa (ör. iki kişi aynı anda puan verdiyse) birleşmiş hali geri gönderir.
+  const applyRemoteRow = useCallback(
+    (row: RemoteRow) => {
+      const remoteStamp = row.payload?.updatedAt || row.updated_at || '';
+
+      // Eğer yerelde daha yeni silindiyse, eski uzaktaki satır onu diriltmesin
+      const pendingDel = pendingDeletesRef.current[row.id];
+      if (pendingDel && !row.deleted && pendingDel.deletedAt > remoteStamp) {
+        return;
+      }
+
+      const current = dataRef.current;
+
+      if (row.kind === 'meta') {
+        if (row.deleted) return;
+        const incoming = row.payload as SharedMeta;
+        const merged = mergeRecords(current.meta, incoming);
+        if (!recordsEqual(merged, current.meta)) commitData({ meta: merged });
+        if (!recordsEqual(merged, incoming)) syncPushItem('meta', merged.id, merged, false);
+        return;
+      }
+
+      if (row.kind === 'place') {
+        if (row.deleted) {
+          if (current.places.some((p) => p.id === row.id)) {
+            commitData({ places: current.places.filter((p) => p.id !== row.id) });
+          }
+          return;
+        }
+        const incoming = normalizePlace(row.payload as PlaceItem);
+        const { nextList, merged } = mergeIntoList(current.places, incoming, normalizePlace);
+        if (nextList) commitData({ places: nextList });
+        if (!recordsEqual(merged, incoming)) syncPushItem('place', merged.id, merged, false);
+      } else if (row.kind === 'movie') {
+        if (row.deleted) {
+          if (current.movies.some((m) => m.id === row.id)) {
+            commitData({ movies: current.movies.filter((m) => m.id !== row.id) });
+          }
+          return;
+        }
+        const incoming = normalizeMovie(row.payload as MovieItem);
+        const { nextList, merged } = mergeIntoList(current.movies, incoming, normalizeMovie);
+        if (nextList) commitData({ movies: nextList });
+        if (!recordsEqual(merged, incoming)) syncPushItem('movie', merged.id, merged, false);
+      } else if (row.kind === 'special_day') {
+        if (row.deleted) {
+          if (current.specialDays.some((d) => d.id === row.id)) {
+            commitData({ specialDays: current.specialDays.filter((d) => d.id !== row.id) });
+          }
+          return;
+        }
+        const incoming = row.payload as SpecialDay;
+        const { nextList, merged } = mergeIntoList(current.specialDays, incoming, (d) => d);
+        if (nextList) commitData({ specialDays: nextList });
+        if (!recordsEqual(merged, incoming)) syncPushItem('special_day', merged.id, merged, false);
+      }
+    },
+    [commitData, syncPushItem]
   );
 
   const runInitialSync = useCallback(
@@ -420,41 +451,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         persistPendingDeletes();
 
         const rows = await fetchRoomRows(client, roomCode);
-        const remoteMap = new Map<string, RemoteRow>();
-        rows.forEach((r) => remoteMap.set(r.id, r));
+        const remoteIds = new Set(rows.map((r) => r.id));
 
-        // Uzaktaki tüm güncel satırları yerele uygula
+        // Uzaktaki satırları yerelle birleştir; yerelde daha yeni alan varsa
+        // applyRemoteRow birleşmiş hali buluta geri gönderir
         rows.forEach((r) => applyRemoteRow(r));
 
-        // Yerelde daha yeni veya bulutta eksik olanları buluta yükle (çift yönlü LWW)
+        // Bulutta hiç olmayan yerel kayıtları yükle
         const current = dataRef.current;
         const pushPromises: Promise<void>[] = [];
-
-        const shouldPush = (id: string, localUpdatedAt?: string): boolean => {
-          const remote = remoteMap.get(id);
-          if (!remote) return true;
-          if (remote.deleted) return false;
-          if (!localUpdatedAt || localUpdatedAt === SEED_TIMESTAMP) return false;
-          const remoteStamp = remote.payload?.updatedAt || remote.updated_at || '';
-          return localUpdatedAt > remoteStamp;
-        };
+        const isMissing = (id: string) => !remoteIds.has(id) && !pendingDeletesRef.current[id];
 
         current.places.forEach((p) => {
-          if (shouldPush(p.id, p.updatedAt)) {
+          if (isMissing(p.id)) {
             pushPromises.push(upsertRoomRow(client, roomCode, 'place', p.id, p, false));
           }
         });
         current.movies.forEach((m) => {
-          if (shouldPush(m.id, m.updatedAt)) {
+          if (isMissing(m.id)) {
             pushPromises.push(upsertRoomRow(client, roomCode, 'movie', m.id, m, false));
           }
         });
         current.specialDays.forEach((d) => {
-          if (shouldPush(d.id, d.updatedAt)) {
+          if (isMissing(d.id)) {
             pushPromises.push(upsertRoomRow(client, roomCode, 'special_day', d.id, d, false));
           }
         });
-        if (shouldPush(current.meta.id, current.meta.updatedAt)) {
+        if (isMissing(current.meta.id)) {
           pushPromises.push(
             upsertRoomRow(client, roomCode, 'meta', current.meta.id, current.meta, false)
           );
@@ -558,7 +581,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await runInitialSync(clientRef.current, settingsRef.current.roomCode.trim(), false);
   }, [runInitialSync]);
 
-  // CRUD: Places (senkron hesaplama — React 19 batching'de asla kayıp olmaz)
+  // CRUD: Places (dataRef üzerinden senkron hesaplama — art arda çağrılarda asla kayıp olmaz)
   const addPlace = useCallback(
     (
       input: Omit<PlaceItem, 'id' | 'createdAt' | 'updatedAt' | 'memoryPhotos'> & {
@@ -566,50 +589,53 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     ) => {
       const now = new Date().toISOString();
-      const item: PlaceItem = normalizePlace({
-        ...input,
-        id: generateId('place'),
-        memoryPhotos: input.memoryPhotos || [],
-        createdAt: now,
-        updatedAt: now,
-      });
-      setPlaces((prev) => [item, ...prev]);
+      const item: PlaceItem = stampNewRecord(
+        normalizePlace({
+          ...input,
+          id: generateId('place'),
+          memoryPhotos: input.memoryPhotos || [],
+          createdAt: now,
+          updatedAt: now,
+        })
+      );
+      commitData({ places: [item, ...dataRef.current.places] });
       syncPushItem('place', item.id, item, false);
       return item;
     },
-    [syncPushItem]
+    [commitData, syncPushItem]
   );
 
+  // patch bir fonksiyon olabilir: o zaman kaydın o anki en güncel halinden hesaplanır
+  // (ör. foto yüklenirken diğer telefondan eklenen fotoğraflar kaybolmasın diye)
   const updatePlace = useCallback(
-    (id: string, patch: Partial<PlaceItem>) => {
+    (id: string, patchInput: PatchInput<PlaceItem>) => {
       const existing = dataRef.current.places.find((p) => p.id === id);
       if (!existing) return;
 
-      const updatedItem = normalizePlace({
-        ...existing,
-        ...patch,
-        updatedAt: new Date().toISOString(),
-      });
+      const patch = typeof patchInput === 'function' ? patchInput(existing) : patchInput;
+      const patched = applyPatch(existing, patch, new Date().toISOString());
+      if (!patched) return;
+      const updatedItem = normalizePlace(patched);
 
       // Değiştirilen veya kaldırılan eski Storage fotoğraflarını temizle
       const removedUrls: string[] = [];
-      if (existing.coverImage && patch.coverImage !== undefined && patch.coverImage !== existing.coverImage) {
+      if (existing.coverImage && existing.coverImage !== updatedItem.coverImage) {
         removedUrls.push(existing.coverImage);
       }
-      if (patch.memoryPhotos) {
-        const nextSet = new Set(patch.memoryPhotos);
-        existing.memoryPhotos.forEach((u) => {
-          if (!nextSet.has(u)) removedUrls.push(u);
-        });
-      }
+      const nextSet = new Set(updatedItem.memoryPhotos);
+      existing.memoryPhotos.forEach((u) => {
+        if (!nextSet.has(u)) removedUrls.push(u);
+      });
       if (removedUrls.length > 0) {
         deleteStoragePhotos(clientRef.current, removedUrls);
       }
 
-      setPlaces((prev) => prev.map((p) => (p.id === id ? updatedItem : p)));
+      commitData({
+        places: dataRef.current.places.map((p) => (p.id === id ? updatedItem : p)),
+      });
       syncPushItem('place', id, updatedItem, false);
     },
-    [syncPushItem]
+    [commitData, syncPushItem]
   );
 
   const deletePlace = useCallback(
@@ -626,59 +652,60 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       pendingDeletesRef.current[id] = { id, kind: 'place', deletedAt };
       persistPendingDeletes();
 
-      setPlaces((prev) => prev.filter((p) => p.id !== id));
+      commitData({ places: dataRef.current.places.filter((p) => p.id !== id) });
       syncPushItem('place', id, { id, updatedAt: deletedAt }, true);
     },
-    [syncPushItem, persistPendingDeletes]
+    [commitData, syncPushItem, persistPendingDeletes]
   );
 
   // CRUD: Movies
   const addMovie = useCallback(
     (input: Omit<MovieItem, 'id' | 'createdAt' | 'updatedAt'>) => {
       const now = new Date().toISOString();
-      const item: MovieItem = normalizeMovie({
-        ...input,
-        id: generateId('movie'),
-        memoryPhotos: input.memoryPhotos || [],
-        createdAt: now,
-        updatedAt: now,
-      });
-      setMovies((prev) => [item, ...prev]);
+      const item: MovieItem = stampNewRecord(
+        normalizeMovie({
+          ...input,
+          id: generateId('movie'),
+          memoryPhotos: input.memoryPhotos || [],
+          createdAt: now,
+          updatedAt: now,
+        })
+      );
+      commitData({ movies: [item, ...dataRef.current.movies] });
       syncPushItem('movie', item.id, item, false);
       return item;
     },
-    [syncPushItem]
+    [commitData, syncPushItem]
   );
 
   const updateMovie = useCallback(
-    (id: string, patch: Partial<MovieItem>) => {
+    (id: string, patchInput: PatchInput<MovieItem>) => {
       const existing = dataRef.current.movies.find((m) => m.id === id);
       if (!existing) return;
 
-      const updatedItem = normalizeMovie({
-        ...existing,
-        ...patch,
-        updatedAt: new Date().toISOString(),
-      });
+      const patch = typeof patchInput === 'function' ? patchInput(existing) : patchInput;
+      const patched = applyPatch(existing, patch, new Date().toISOString());
+      if (!patched) return;
+      const updatedItem = normalizeMovie(patched);
 
       const removedUrls: string[] = [];
-      if (existing.posterImage && patch.posterImage !== undefined && patch.posterImage !== existing.posterImage) {
+      if (existing.posterImage && existing.posterImage !== updatedItem.posterImage) {
         removedUrls.push(existing.posterImage);
       }
-      if (patch.memoryPhotos) {
-        const nextSet = new Set(patch.memoryPhotos);
-        (existing.memoryPhotos || []).forEach((u) => {
-          if (!nextSet.has(u)) removedUrls.push(u);
-        });
-      }
+      const nextSet = new Set(updatedItem.memoryPhotos || []);
+      (existing.memoryPhotos || []).forEach((u) => {
+        if (!nextSet.has(u)) removedUrls.push(u);
+      });
       if (removedUrls.length > 0) {
         deleteStoragePhotos(clientRef.current, removedUrls);
       }
 
-      setMovies((prev) => prev.map((m) => (m.id === id ? updatedItem : m)));
+      commitData({
+        movies: dataRef.current.movies.map((m) => (m.id === id ? updatedItem : m)),
+      });
       syncPushItem('movie', id, updatedItem, false);
     },
-    [syncPushItem]
+    [commitData, syncPushItem]
   );
 
   const deleteMovie = useCallback(
@@ -695,27 +722,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       pendingDeletesRef.current[id] = { id, kind: 'movie', deletedAt };
       persistPendingDeletes();
 
-      setMovies((prev) => prev.filter((m) => m.id !== id));
+      commitData({ movies: dataRef.current.movies.filter((m) => m.id !== id) });
       syncPushItem('movie', id, { id, updatedAt: deletedAt }, true);
     },
-    [syncPushItem, persistPendingDeletes]
+    [commitData, syncPushItem, persistPendingDeletes]
   );
 
   // CRUD: Special Days
   const addSpecialDay = useCallback(
     (input: Omit<SpecialDay, 'id' | 'createdAt' | 'updatedAt'>) => {
       const now = new Date().toISOString();
-      const item: SpecialDay = {
+      const item: SpecialDay = stampNewRecord({
         ...input,
         id: generateId('special'),
         createdAt: now,
         updatedAt: now,
-      };
-      setSpecialDays((prev) => [item, ...prev]);
+      });
+      commitData({ specialDays: [item, ...dataRef.current.specialDays] });
       syncPushItem('special_day', item.id, item, false);
       return item;
     },
-    [syncPushItem]
+    [commitData, syncPushItem]
   );
 
   const updateSpecialDay = useCallback(
@@ -723,15 +750,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const existing = dataRef.current.specialDays.find((d) => d.id === id);
       if (!existing) return;
 
-      const updatedItem: SpecialDay = {
-        ...existing,
-        ...patch,
-        updatedAt: new Date().toISOString(),
-      };
-      setSpecialDays((prev) => prev.map((d) => (d.id === id ? updatedItem : d)));
+      const updatedItem = applyPatch(existing, patch, new Date().toISOString());
+      if (!updatedItem) return;
+      commitData({
+        specialDays: dataRef.current.specialDays.map((d) => (d.id === id ? updatedItem : d)),
+      });
       syncPushItem('special_day', id, updatedItem, false);
     },
-    [syncPushItem]
+    [commitData, syncPushItem]
   );
 
   const deleteSpecialDay = useCallback(
@@ -740,44 +766,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       pendingDeletesRef.current[id] = { id, kind: 'special_day', deletedAt };
       persistPendingDeletes();
 
-      setSpecialDays((prev) => prev.filter((d) => d.id !== id));
+      commitData({ specialDays: dataRef.current.specialDays.filter((d) => d.id !== id) });
       syncPushItem('special_day', id, { id, updatedAt: deletedAt }, true);
     },
-    [syncPushItem, persistPendingDeletes]
+    [commitData, syncPushItem, persistPendingDeletes]
   );
 
   // Meta & Settings
   const updateRelationshipStartDate = useCallback(
     (dateIso: string) => {
-      const next: SharedMeta = {
-        ...dataRef.current.meta,
-        id: 'shared_meta',
-        relationshipStartDate: dateIso,
-        updatedAt: new Date().toISOString(),
-      };
-      setMeta(next);
+      const next = applyPatch(
+        dataRef.current.meta,
+        { relationshipStartDate: dateIso },
+        new Date().toISOString()
+      );
+      if (!next) return;
+      commitData({ meta: next });
       syncPushItem('meta', next.id, next, false);
     },
-    [syncPushItem]
+    [commitData, syncPushItem]
   );
 
   const updateCouplePhoto = useCallback(
     (uri?: string) => {
       const oldPhoto = dataRef.current.meta.couplePhoto;
+      const next = applyPatch(dataRef.current.meta, { couplePhoto: uri }, new Date().toISOString());
+      if (!next) return;
       if (oldPhoto && oldPhoto !== uri) {
         deleteStoragePhotos(clientRef.current, [oldPhoto]);
       }
-
-      const next: SharedMeta = {
-        ...dataRef.current.meta,
-        id: 'shared_meta',
-        couplePhoto: uri,
-        updatedAt: new Date().toISOString(),
-      };
-      setMeta(next);
+      commitData({ meta: next });
       syncPushItem('meta', next.id, next, false);
     },
-    [syncPushItem]
+    [commitData, syncPushItem]
   );
 
   const updateSettings = useCallback((patch: Partial<LocalSettings>) => {
@@ -787,6 +808,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setActiveUser = useCallback((user: PartnerId) => {
     setSettings((prev) => ({ ...prev, activeUser: user }));
   }, []);
+
+  const registerPushDevice = useCallback(
+    async (registration: PushRegistration, owner: PartnerId) => {
+      const client = clientRef.current;
+      const room = settingsRef.current.roomCode.trim();
+      if (!client || !room) {
+        throw new Error('Buluta bağlı değil. İnternet bağlantını kontrol edip tekrar dene.');
+      }
+      await registerPushSubscription(client, room, owner, registration);
+    },
+    []
+  );
 
   const uploadPhoto = useCallback(async (picked: PickedImage) => {
     return uploadImageOrFallback(
@@ -822,6 +855,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setActiveUser,
       uploadPhoto,
       forceSyncNow,
+      registerPushDevice,
     }),
     [
       ready,
@@ -848,6 +882,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setActiveUser,
       uploadPhoto,
       forceSyncNow,
+      registerPushDevice,
     ]
   );
 

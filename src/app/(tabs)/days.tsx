@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { AppIcon } from '../../components/Icon';
+import { NotificationSettings } from '../../components/NotificationSettings';
 import { SmartImage } from '../../components/SmartImage';
 import {
   AppInput,
@@ -362,6 +363,12 @@ export default function DaysScreen() {
                     ) : null}
                   </View>
                 </View>
+              </View>
+
+              {/* Bildirimler */}
+              <View style={styles.manageDaysSection}>
+                <Text style={styles.manageDaysTitle}>Bildirimler</Text>
+                <NotificationSettings />
               </View>
             </ScrollView>
           </KeyboardAvoidingView>

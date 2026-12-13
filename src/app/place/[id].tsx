@@ -41,7 +41,7 @@ import {
   pickSingleImage,
 } from '../../lib/media';
 import { colors, radius, spacing } from '../../theme/tokens';
-import { PARTNERS, PartnerId } from '../../types/models';
+import { PARTNERS, PartnerId, PlaceItem } from '../../types/models';
 
 export default function PlaceDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -76,6 +76,23 @@ export default function PlaceDetailScreen() {
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
   const editScrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
 
+  // Formlar açıldığındaki değerler: kaydederken sadece gerçekten değiştirilen alanlar gönderilir,
+  // böylece form açıkken diğer telefonda yapılan değişiklikler ezilmez
+  const reviewInitialRef = useRef<{
+    visitedDate: string;
+    costText: string;
+    rating?: number;
+    review: string;
+  }>({ visitedDate: '', costText: '', review: '' });
+  const editInitialRef = useRef({
+    title: '',
+    postUrl: '',
+    locationText: '',
+    locationUrl: '',
+    plannedDate: '',
+    note: '',
+  });
+
   const goBackSafe = () => {
     if (router.canGoBack()) {
       router.back();
@@ -99,10 +116,17 @@ export default function PlaceDetailScreen() {
   const syncReviewFields = (author: PartnerId) => {
     if (!place) return;
     const authorIsVildan = author === 'vildan';
-    setVisitedDate(place.visitedDate ? formatIsoToInputTR(place.visitedDate) : getTodayTR());
-    setCostText(place.cost !== undefined ? String(place.cost) : '');
-    setMyRating(authorIsVildan ? place.ratingVildan : place.ratingKerim);
-    setMyReview(authorIsVildan ? place.reviewVildan || '' : place.reviewKerim || '');
+    const initial = {
+      visitedDate: place.visitedDate ? formatIsoToInputTR(place.visitedDate) : getTodayTR(),
+      costText: place.cost !== undefined ? String(place.cost) : '',
+      rating: authorIsVildan ? place.ratingVildan : place.ratingKerim,
+      review: authorIsVildan ? place.reviewVildan || '' : place.reviewKerim || '',
+    };
+    reviewInitialRef.current = initial;
+    setVisitedDate(initial.visitedDate);
+    setCostText(initial.costText);
+    setMyRating(initial.rating);
+    setMyReview(initial.review);
   };
 
   const openReviewForm = () => {
@@ -127,12 +151,21 @@ export default function PlaceDetailScreen() {
   const avg = getAverageRating(place.ratingVildan, place.ratingKerim);
 
   const openEditModal = () => {
-    setEditTitle(place.title);
-    setEditPostUrl(place.postUrl || '');
-    setEditLocationText(place.locationText || '');
-    setEditLocationUrl(place.locationUrl || '');
-    setEditPlannedDate(place.plannedDate ? formatIsoToInputTR(place.plannedDate) : '');
-    setEditNote(place.note || '');
+    const initial = {
+      title: place.title,
+      postUrl: place.postUrl || '',
+      locationText: place.locationText || '',
+      locationUrl: place.locationUrl || '',
+      plannedDate: place.plannedDate ? formatIsoToInputTR(place.plannedDate) : '',
+      note: place.note || '',
+    };
+    editInitialRef.current = initial;
+    setEditTitle(initial.title);
+    setEditPostUrl(initial.postUrl);
+    setEditLocationText(initial.locationText);
+    setEditLocationUrl(initial.locationUrl);
+    setEditPlannedDate(initial.plannedDate);
+    setEditNote(initial.note);
     setEditModalOpen(true);
   };
 
@@ -146,14 +179,19 @@ export default function PlaceDetailScreen() {
       showAlert('Geçersiz Tarih', 'Tarihi GG.AA.YYYY formatında yazın (ör. 15.06.2026).');
       return;
     }
-    updatePlace(place.id, {
-      title: editTitle.trim(),
-      postUrl: editPostUrl.trim() || undefined,
-      locationText: editLocationText.trim() || undefined,
-      locationUrl: editLocationUrl.trim() || undefined,
-      plannedDate: normalizedPlanned || undefined,
-      note: editNote.trim() || undefined,
-    });
+    const initial = editInitialRef.current;
+    const patch: Partial<PlaceItem> = {};
+    if (editTitle !== initial.title) patch.title = editTitle.trim();
+    if (editPostUrl !== initial.postUrl) patch.postUrl = editPostUrl.trim() || undefined;
+    if (editLocationText !== initial.locationText) {
+      patch.locationText = editLocationText.trim() || undefined;
+    }
+    if (editLocationUrl !== initial.locationUrl) {
+      patch.locationUrl = editLocationUrl.trim() || undefined;
+    }
+    if (editPlannedDate !== initial.plannedDate) patch.plannedDate = normalizedPlanned || undefined;
+    if (editNote !== initial.note) patch.note = editNote.trim() || undefined;
+    updatePlace(place.id, patch);
     setEditModalOpen(false);
   };
 
@@ -166,23 +204,26 @@ export default function PlaceDetailScreen() {
     const cleanCost = costText.replace(/[^0-9.,]/g, '').replace(',', '.');
     const parsedCost = cleanCost ? Number(cleanCost) : undefined;
 
-    // Sadece aktif kullanıcının kendi puan ve not alanı güncellenir; diğerininki korunur
-    const personalPatch = isVildan
-      ? {
-          ratingVildan: myRating,
-          reviewVildan: myReview.trim() || undefined,
-        }
-      : {
-          ratingKerim: myRating,
-          reviewKerim: myReview.trim() || undefined,
-        };
+    // Sadece seçili kişinin kendi puan ve notu ile formda gerçekten değiştirilen ortak alanlar
+    // gönderilir; diğer kişinin aynı anda girdiği puan/harcama korunur
+    const initial = reviewInitialRef.current;
+    const patch: Partial<PlaceItem> = { status: 'visited' };
+    if (!place.visitedDate || visitedDate !== initial.visitedDate) {
+      patch.visitedDate = normalizedVisited || getTodayIso();
+    }
+    if (costText !== initial.costText) {
+      patch.cost = parsedCost !== undefined && !Number.isNaN(parsedCost) ? parsedCost : undefined;
+    }
+    if (myRating !== initial.rating) {
+      if (isVildan) patch.ratingVildan = myRating;
+      else patch.ratingKerim = myRating;
+    }
+    if (myReview !== initial.review) {
+      if (isVildan) patch.reviewVildan = myReview.trim() || undefined;
+      else patch.reviewKerim = myReview.trim() || undefined;
+    }
 
-    updatePlace(place.id, {
-      status: 'visited',
-      visitedDate: normalizedVisited || getTodayIso(),
-      cost: parsedCost !== undefined && !Number.isNaN(parsedCost) ? parsedCost : undefined,
-      ...personalPatch,
-    });
+    updatePlace(place.id, patch);
     setReviewFormOpen(false);
   };
 
@@ -216,9 +257,10 @@ export default function PlaceDetailScreen() {
         uploaded.push(url);
       }
       if (uploaded.length > 0) {
-        updatePlace(place.id, {
-          memoryPhotos: [...place.memoryPhotos, ...uploaded],
-        });
+        // Yükleme sürerken diğer telefondan eklenenler kaybolmasın: en güncel listeye ekle
+        updatePlace(place.id, (current) => ({
+          memoryPhotos: [...current.memoryPhotos, ...uploaded],
+        }));
       }
     } catch (err: any) {
       showAlert('Yüklenemedi', err?.message || 'Bazı fotoğraflar yüklenemedi.');
@@ -230,9 +272,9 @@ export default function PlaceDetailScreen() {
 
   const handleRemoveMemoryPhoto = (uriToRemove: string) => {
     confirmDialog('Fotoğrafı Sil', 'Bu fotoğrafı galeriden silmek istediğine emin misin?', 'Sil', () => {
-      updatePlace(place.id, {
-        memoryPhotos: place.memoryPhotos.filter((u) => u !== uriToRemove),
-      });
+      updatePlace(place.id, (current) => ({
+        memoryPhotos: current.memoryPhotos.filter((u) => u !== uriToRemove),
+      }));
       if (lightboxUri === uriToRemove) setLightboxUri(null);
     });
   };

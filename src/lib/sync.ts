@@ -1,4 +1,5 @@
 import { createClient, RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
+import { PartnerId, PushRegistration } from '../types/models';
 import { PickedImage } from './media';
 
 export type SyncItemKind = 'place' | 'movie' | 'special_day' | 'meta';
@@ -65,6 +66,25 @@ export async function upsertRoomRow(
     },
     { onConflict: 'id' }
   );
+  if (error) {
+    throw error;
+  }
+}
+
+// Bildirim adresini kaydeder. Tablo uygulamaya kapalı; sadece bu fonksiyonla yazılabilir.
+export async function registerPushSubscription(
+  client: SupabaseClient,
+  roomCode: string,
+  partnerId: PartnerId,
+  registration: PushRegistration
+): Promise<void> {
+  const { error } = await client.rpc('vk_register_push', {
+    p_id: registration.id,
+    p_room_code: roomCode,
+    p_partner_id: partnerId,
+    p_platform: registration.platform,
+    p_subscription: registration.subscription,
+  });
   if (error) {
     throw error;
   }

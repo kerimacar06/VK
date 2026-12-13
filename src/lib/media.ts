@@ -1,3 +1,4 @@
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Linking, Platform } from 'react-native';
 import { showAlert } from './feedback';
@@ -68,6 +69,34 @@ async function compressWebImage(
   }
 }
 
+// Android/iOS: uzun kenarı maxDimension'a indirip JPEG olarak sıkıştırır (web'deki canvas ile aynı ayar).
+// Büyük fotoğraf belleğe tam boyut yüklenmeden, okunurken küçültülür.
+async function compressNativeImage(
+  uri: string,
+  maxDimension: number,
+  quality: number
+): Promise<{ base64: string; mimeType: string } | null> {
+  const context = ImageManipulator.manipulate(uri, {
+    maxWidth: maxDimension,
+    maxHeight: maxDimension,
+  });
+  try {
+    const rendered = await context.renderAsync();
+    try {
+      const result = await rendered.saveAsync({
+        format: SaveFormat.JPEG,
+        compress: quality,
+        base64: true,
+      });
+      return result.base64 ? { base64: result.base64, mimeType: 'image/jpeg' } : null;
+    } finally {
+      rendered.release();
+    }
+  } finally {
+    context.release();
+  }
+}
+
 async function preparePickedAsset(
   asset: ImagePicker.ImagePickerAsset,
   maxDimension: number,
@@ -82,6 +111,15 @@ async function preparePickedAsset(
         base64: compressed.base64,
         mimeType: compressed.mimeType,
       };
+    }
+  } else {
+    try {
+      const compressed = await compressNativeImage(asset.uri, maxDimension, quality);
+      if (compressed) {
+        return { uri: asset.uri, ...compressed };
+      }
+    } catch {
+      // Sıkıştırılamazsa orijinal dosya yüklenir
     }
   }
 
@@ -104,8 +142,9 @@ export async function pickSingleImage(maxDimension = 1280): Promise<PickedImage 
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
     allowsEditing: Platform.OS !== 'web',
-    quality: 0.65,
-    base64: Platform.OS !== 'web',
+    // Telefonda sıkıştırmayı compressNativeImage yapar; seçici orijinali vermeli
+    quality: Platform.OS === 'web' ? 0.65 : 1,
+    base64: false,
   });
 
   if (result.canceled || !result.assets?.[0]) {
@@ -128,8 +167,8 @@ export async function pickMultipleImages(): Promise<PickedImage[]> {
     mediaTypes: ['images'],
     allowsMultipleSelection: true,
     selectionLimit: 8,
-    quality: 0.6,
-    base64: Platform.OS !== 'web',
+    quality: Platform.OS === 'web' ? 0.6 : 1,
+    base64: false,
   });
 
   if (result.canceled || !result.assets) {

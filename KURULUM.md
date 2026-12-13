@@ -1,63 +1,82 @@
-# VK (Vildan & Kerim) — Kurulum ve Kullanım Rehberi
+# VK (Vildan & Kerim) — Kurulum ve Yayın Rehberi
 
-## 1. Hemen Deneme (Expo Go ile)
+Uygulama iki telefonda çalışır ve Supabase üzerinden anlık eşitlenir:
 
-Terminalde proje klasöründe şu komutu çalıştırın:
+- **Kerim — Samsung (Android):** EAS ile derlenmiş `.apk` (`preview` kanalı). Kod değişiklikleri OTA ile kendiliğinden gelir.
+- **Vildan — iPhone (iOS):** `https://vk-rouge-kappa.vercel.app` adresinin Safari'de "Ana Ekrana Ekle" ile eklenmiş hali (PWA).
 
-```bash
-npx expo start
+---
+
+## 1. Ortam Değişkenleri
+
+Proje kökündeki `.env` dosyası (git'e eklenmez):
+
+```env
+EXPO_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
+EXPO_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_...
+EXPO_PUBLIC_ROOM_CODE=VK-2026
 ```
 
-- **Samsung (Android):** Play Store'dan **Expo Go** indirin ve terminaldeki QR kodu okutun.
-- **iPhone (iOS):** App Store'dan **Expo Go** indirin ve kamerayla QR kodu okutun.
-- **Bilgisayardan Web Önizleme:** Terminalde `w` tuşuna basın.
+Aynı değerler `eas.json` içindeki `preview` ve `production` profillerinde de tanımlıdır.
 
 ---
 
-## 2. İki Telefon Arasında Ücretsiz Anlık Senkronizasyon (Supabase)
+## 2. Supabase
 
-Uygulama şu an her telefonda yerel olarak hemen çalışır. İki telefonun birbirini anlık görmesi ve fotoğrafların ortak saklanması için ücretsiz Supabase hesabı bağlayabilirsiniz (kredi kartı gerekmez):
-
-1. [supabase.com](https://supabase.com) adresinden ücretsiz hesap açıp yeni bir proje oluşturun.
-2. Sol menüden **SQL Editor** sekmesine girin.
-3. Bu projedeki `supabase-schema.sql` dosyasının içeriğini kopyalayıp yapıştırın ve **Run** butonuna basın.
-4. Sol menüden **Project Settings → API** kısmına girin ve şu iki bilgiyi kopyalayın:
-   - **Project URL** (`https://xxxx.supabase.co`)
-   - **anon public key**
-5. Uygulamada **Özel Günler** sekmesinin en altındaki **İki Telefon Senkronizasyonu** bölümüne bu iki bilgiyi ve ikinizin ortak belirlediği **Oda Kodunu** (ör. `VK-2026`) girip **Kaydet ve Bağlan** deyin.
-6. İki telefonda da aynı oda kodunu girdiğinizde tüm mekanlar, filmler, puanlar, harcamalar ve fotoğraflar anlık eşitlenir.
-
-> İsterseniz proje kökünde `.env` dosyası oluşturup şu satırları yazarsanız APK ve Web sürümünde bilgileri tekrar girmenize gerek kalmaz:
-> ```env
-> EXPO_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
-> EXPO_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOi...
-> EXPO_PUBLIC_ROOM_CODE=VK-2026
-> ```
+- **Sıfırdan kurulum:** `supabase-schema.sql` içeriğini Supabase Dashboard → SQL Editor'e yapıştırıp **Run**.
+- **Mevcut kurulumu güncelleme (bir kez):** `supabase-guncelleme-2026-12.sql` → kalıcı satır silmeyi kapatır, değişiklik geçmişi (`vk_items_history`) ekler, bildirim tablolarını, tetikleyicisini ve günlük hatırlatma zamanlayıcısını kurar.
+- Yanlışlıkla silinen/değişen bir kaydın eski hali: Table Editor → `vk_items_history`.
 
 ---
 
-## 3. Samsung İçin Ücretsiz APK Alma
+## 3. Güncelleme Yayınlama
 
-1. [expo.dev](https://expo.dev) üzerinden ücretsiz hesap açın.
-2. Terminalde şu komutları çalıştırın:
+**Android (JS / tasarım değişiklikleri — yeni APK gerekmez):**
 
 ```bash
-npx eas-cli@latest login
-npx eas-cli@latest build --platform android --profile preview
+npx eas-cli@latest update --channel preview --environment preview --platform android --non-interactive --message "Açıklama"
 ```
 
-3. Derleme bulutta bittiğinde terminalde bir `.apk` indirme linki ve QR kod verecek. Samsung telefonundan indirip doğrudan kurabilirsin.
+**iPhone (web):**
 
----
+```bash
+node scripts/build-web.js
+npx vercel dist --prod --yes
+```
 
-## 4. iPhone İçin Ücretsiz Kurulum (PWA — Ana Ekrana Ekle)
+**Yeni APK (sadece yeni native modül veya native ayar eklendiğinde):**
 
-Apple Developer (\$99/yıl) ödemeden iPhone'da uygulama ikonu gibi kullanmak için:
-
-1. Web sürümünü derleyin:
+1. `app.json` içindeki `version` değerini artır (ör. `1.1.0` → `1.2.0`). Bu, OTA güncellemelerin yeni modülü bilmeyen eski APK'ya gitmesini engeller.
+2. Derle:
    ```bash
-   npx expo export --platform web
+   npx eas-cli@latest build --platform android --profile preview --non-interactive --no-wait
    ```
-2. Oluşan `dist/` klasörünü [vercel.com](https://vercel.com) veya [netlify.com](https://netlify.com) üzerinden ücretsiz yayınlayın (sürükle-bırak bile yapılabilir).
-3. Verilen linki iPhone'da **Safari** ile açın → alttaki **Paylaş** butonuna basın → **"Ana Ekrana Ekle"** deyin.
-4. Artık iPhone ana ekranında **VK** ikonuyla tam ekran uygulama gibi açılır ve Samsung'daki APK ile anlık eşitlenir.
+3. Yeni APK'yı eskisini **silmeden** üzerine kur (veriler korunur).
+
+> `version` değerini sebepsiz değiştirme: değiştiği an mevcut APK'ya OTA güncellemesi gitmez.
+
+---
+
+## 4. Otomatik Yedek
+
+`.github/workflows/backup.yml` her gece 04:00'te Supabase'deki tüm kayıtları (`data/vk_items.json`) ve fotoğrafları (`photos/`) GitHub'daki `backup` dalına kaydeder. Uygulamadan silinen fotoğraflar yedekte kalır.
+
+- Gerekli repo secret'ları: `SUPABASE_URL`, `SUPABASE_ANON_KEY`
+- Elle çalıştırma: GitHub → Actions → **Supabase Yedeği** → Run workflow
+- Bilgisayarda elle yedek: `SUPABASE_URL=... SUPABASE_ANON_KEY=... node scripts/backup-supabase.js yedek-klasoru`
+
+---
+
+## 5. Bildirimler
+
+**Bir kerelik kurulum:**
+
+1. **SQL:** `supabase-guncelleme-2026-12.sql` (veya sıfırdan kurulumda `supabase-schema.sql`) çalıştırılmış olmalı.
+2. **Sunucu fonksiyonu:**
+   ```bash
+   npx supabase login
+   npx supabase functions deploy vk-notify --project-ref djaacxhztswinqxmkglz --no-verify-jwt
+   ```
+   Supabase Dashboard → Edge Functions → Secrets: `VAPID_PUBLIC_KEY` ve `VAPID_PRIVATE_KEY` (değerler `.env` içindeki `EXPO_PUBLIC_VAPID_PUBLIC_KEY` ve `VAPID_PRIVATE_KEY`).
+3. **Android (Firebase):** Firebase Console'da proje → Android uygulaması ekle (paket adı `com.vk.app`) → `google-services.json`'ı proje köküne koy. Proje ayarları → Service accounts → "Generate new private key" ile indirilen JSON'u expo.dev → Proje → Credentials → Android → FCM V1 service account key alanına yükle (bu JSON'u git'e ekleme).
+4. **Telefonlarda:** Günler → + Gün Ekle → Bildirimler → **Bildirimleri Aç**. Ana sayfadaki kullanıcı seçici o telefonun sahibinde olmalı (Kerim / Vildan).

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1047601770111",
+    "project_id": "vkkv-a5e43",
+    "storage_bucket": "vkkv-a5e43.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1047601770111:android:6b4ea16ace47c9dc01d94a",
+        "android_client_info": {
+          "package_name": "com.vk.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBgMGHfYIePI0M86zJFrQjF2zjhlUFPX0M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

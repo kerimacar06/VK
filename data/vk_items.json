@@ -1,0 +1,241 @@
+[
+  {
+    "id": "shared_meta",
+    "room_code": "VK-2026",
+    "kind": "meta",
+    "payload": {
+      "id": "shared_meta",
+      "updatedAt": "2026-12-10T22:16:48.785Z",
+      "couplePhoto": "https://djaacxhztswinqxmkglz.supabase.co/storage/v1/object/public/vk-photos/VK-2026/1796824801595_78qzj.jpg",
+      "relationshipStartDate": "2024-10-20"
+    },
+    "deleted": false,
+    "updated_at": "2026-12-10T22:16:48.785+00:00"
+  },
+  {
+    "id": "movie_1796759948784_v7bbx4",
+    "room_code": "VK-2026",
+    "kind": "movie",
+    "payload": {
+      "id": "movie_1796759948784_v7bbx4",
+      "kind": "film",
+      "note": "Ben seviyorum",
+      "title": "Yürüyen şato",
+      "status": "watchlist",
+      "addedBy": "vildan",
+      "platform": "Netflix",
+      "createdAt": "2026-12-08T19:59:08.783Z",
+      "updatedAt": "2026-12-08T19:59:08.783Z",
+      "posterImage": "https://djaacxhztswinqxmkglz.supabase.co/storage/v1/object/public/vk-photos/VK-2026/1796759935312_xy5g5.jpg"
+    },
+    "deleted": false,
+    "updated_at": "2026-12-08T19:59:08.785+00:00"
+  },
+  {
+    "id": "movie_1796769356159_fsoel5",
+    "room_code": "VK-2026",
+    "kind": "movie",
+    "payload": {
+      "id": "movie_1796769356159_fsoel5",
+      "kind": "film",
+      "note": "Buraya ekleyip ilk izleyeceğimiz film",
+      "title": "Aile arasında 2",
+      "status": "watched",
+      "addedBy": "kerim",
+      "platform": "Sinema",
+      "createdAt": "2026-12-08T22:35:56.159Z",
+      "updatedAt": "2026-12-10T21:40:28.441Z",
+      "posterImage": "https://djaacxhztswinqxmkglz.supabase.co/storage/v1/object/public/vk-photos/VK-2026/1796769334500_epvnc.jpg",
+      "ratingKerim": 7,
+      "reviewKerim": "Keşke 1i izleyip öyle gelseydim",
+      "watchedDate": "2026-12-09",
+      "memoryPhotos": [
+        "https://djaacxhztswinqxmkglz.supabase.co/storage/v1/object/public/vk-photos/VK-2026/1796930208474_cfqfy.jpg",
+        "https://djaacxhztswinqxmkglz.supabase.co/storage/v1/object/public/vk-photos/VK-2026/1796938826509_f25ao.jpg"
+      ],
+      "ratingVildan": 6,
+      "reviewVildan": "1. Filmdeki eski şakaları ısıtıp ısıtıp koymuşlar gibi"
+    },
+    "deleted": false,
+    "updated_at": "2026-12-10T21:40:28.441+00:00"
+  },
+  {
+    "id": "movie_1797157864226_4sv8n2",
+    "room_code": "VK-2026",
+    "kind": "movie",
+    "payload": {
+      "id": "movie_1797157864226_4sv8n2",
+      "updatedAt": "2026-12-13T10:31:35.431Z"
+    },
+    "deleted": true,
+    "updated_at": "2026-12-13T10:31:35.431+00:00"
+  },
+  {
+    "id": "movie_1797157901376_b7w2yh",
+    "room_code": "VK-2026",
+    "kind": "movie",
+    "payload": {
+      "id": "movie_1797157901376_b7w2yh",
+      "updatedAt": "2026-12-13T10:34:28.208Z"
+    },
+    "deleted": true,
+    "updated_at": "2026-12-13T10:34:28.208+00:00"
+  },
+  {
+    "id": "movie_1797158036577_yvd38b",
+    "room_code": "VK-2026",
+    "kind": "movie",
+    "payload": {
+      "id": "movie_1797158036577_yvd38b",
+      "updatedAt": "2026-12-13T10:34:24.211Z"
+    },
+    "deleted": true,
+    "updated_at": "2026-12-13T10:34:24.211+00:00"
+  },
+  {
+    "id": "place_1796760065244_62dzxd",
+    "room_code": "VK-2026",
+    "kind": "place",
+    "payload": {
+      "id": "place_1796760065244_62dzxd",
+      "note": "Tabletimin arkasında istiyorum hoj",
+      "title": "Kadıköy fotoğraf kabini",
+      "status": "planned",
+      "addedBy": "vildan",
+      "createdAt": "2026-12-08T20:01:05.243Z",
+      "updatedAt": "2026-12-08T20:01:05.243Z",
+      "coverImage": "https://djaacxhztswinqxmkglz.supabase.co/storage/v1/object/public/vk-photos/VK-2026/1796760025817_p2e0v.jpg",
+      "locationText": "Kadıköy",
+      "memoryPhotos": []
+    },
+    "deleted": false,
+    "updated_at": "2026-12-08T20:01:05.244+00:00"
+  },
+  {
+    "id": "place_1796924359139_96ajj7",
+    "room_code": "VK-2026",
+    "kind": "place",
+    "payload": {
+      "id": "place_1796924359139_96ajj7",
+      "cost": 465,
+      "note": "Tatlı yicez",
+      "title": "Hünkar Tacı Tatlısı",
+      "status": "visited",
+      "addedBy": "vildan",
+      "postUrl": "https://vt.tiktok.com/ZSGNEwmBv/",
+      "createdAt": "2026-12-10T17:39:19.139Z",
+      "updatedAt": "2026-12-11T21:41:00.330Z",
+      "coverImage": "https://djaacxhztswinqxmkglz.supabase.co/storage/v1/object/public/vk-photos/VK-2026/1796924449887_4m9id.jpg",
+      "locationUrl": "https://maps.app.goo.gl/AGWhw9dnQ6EMxbZw8?g_st=ac",
+      "plannedDate": "2026-12-11",
+      "ratingKerim": 7,
+      "reviewKerim": "Bi tık gramajına göre pahalıydı ama yenur",
+      "visitedDate": "2026-12-11",
+      "locationText": "Eminönü",
+      "memoryPhotos": [
+        "https://djaacxhztswinqxmkglz.supabase.co/storage/v1/object/public/vk-photos/VK-2026/1797019559953_n6fgm.jpg"
+      ],
+      "ratingVildan": 8,
+      "reviewVildan": "Başarılıııı cınıımmm"
+    },
+    "deleted": false,
+    "updated_at": "2026-12-11T21:41:00.33+00:00"
+  },
+  {
+    "id": "place_1796990266939_08k3le",
+    "room_code": "VK-2026",
+    "kind": "place",
+    "payload": {
+      "id": "place_1796990266939_08k3le",
+      "title": "SUQUSHİ",
+      "status": "planned",
+      "addedBy": "vildan",
+      "postUrl": "https://www.instagram.com/reel/DfE1mhfx_le/?avpt=MXNmdGdyMmwyZ2dlaQ==",
+      "createdAt": "2026-12-11T11:57:46.938Z",
+      "updatedAt": "2026-12-11T11:57:46.938Z",
+      "coverImage": "https://djaacxhztswinqxmkglz.supabase.co/storage/v1/object/public/vk-photos/VK-2026/1796990105655_7l0oy.jpg",
+      "plannedDate": "2026-12-11",
+      "locationText": "EMINÖNÜ Suleymaniye mah Tanburaci Han",
+      "memoryPhotos": []
+    },
+    "deleted": false,
+    "updated_at": "2026-12-11T11:57:46.938+00:00"
+  },
+  {
+    "id": "special_1796760395418_pygnar",
+    "room_code": "VK-2026",
+    "kind": "special_day",
+    "payload": {
+      "id": "special_1796760395418_pygnar",
+      "date": "2026-02-14",
+      "title": "Sevgililer Günü",
+      "createdAt": "2026-12-08T20:06:35.418Z",
+      "recurring": true,
+      "updatedAt": "2026-12-08T20:06:35.418Z"
+    },
+    "deleted": false,
+    "updated_at": "2026-12-08T20:06:35.42+00:00"
+  },
+  {
+    "id": "special_anniversary",
+    "room_code": "VK-2026",
+    "kind": "special_day",
+    "payload": {
+      "id": "special_anniversary",
+      "date": "2024-10-20",
+      "note": "Sevgili olduğumuz gün",
+      "title": "Yıldönümümüz",
+      "createdAt": "2024-01-01T00:00:00.000Z",
+      "recurring": true,
+      "updatedAt": "2026-12-10T22:13:36.241Z"
+    },
+    "deleted": false,
+    "updated_at": "2026-12-10T22:13:36.241+00:00"
+  },
+  {
+    "id": "special_first_met",
+    "room_code": "VK-2026",
+    "kind": "special_day",
+    "payload": {
+      "id": "special_first_met",
+      "date": "2024-08-21",
+      "note": "İlk tanıştığımız gün",
+      "title": "Tanışma Günümüz",
+      "createdAt": "2024-01-01T00:00:00.000Z",
+      "recurring": true,
+      "updatedAt": "2026-12-10T22:13:36.241Z"
+    },
+    "deleted": false,
+    "updated_at": "2026-12-10T22:13:36.241+00:00"
+  },
+  {
+    "id": "special_kerim_bday",
+    "room_code": "VK-2026",
+    "kind": "special_day",
+    "payload": {
+      "id": "special_kerim_bday",
+      "date": "2003-04-03",
+      "title": "Kerim'in Doğum Günü",
+      "createdAt": "2024-01-01T00:00:00.000Z",
+      "recurring": true,
+      "updatedAt": "2026-12-10T22:13:36.241Z"
+    },
+    "deleted": false,
+    "updated_at": "2026-12-10T22:13:36.241+00:00"
+  },
+  {
+    "id": "special_vildan_bday",
+    "room_code": "VK-2026",
+    "kind": "special_day",
+    "payload": {
+      "id": "special_vildan_bday",
+      "date": "2005-10-09",
+      "title": "Vildan'ın Doğum Günü",
+      "createdAt": "2024-01-01T00:00:00.000Z",
+      "recurring": true,
+      "updatedAt": "2026-12-10T22:13:36.241Z"
+    },
+    "deleted": false,
+    "updated_at": "2026-12-10T22:13:36.241+00:00"
+  }
+]
